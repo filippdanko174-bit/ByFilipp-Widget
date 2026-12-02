@@ -87,15 +87,25 @@ class ScheduleWidget : AppWidgetProvider() {
         private fun render(ctx: Context, id: Int, cfg: WidgetCfg, m: Model, nowMs: Long): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget)
             val dark = cfg.theme == 0
-            val bgRgb = if (dark) 0x1C1C1E else 0xFFFFFF
-            val fg = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-            val fg2 = if (dark) 0xFFB8B8BE.toInt() else 0xFF555560.toInt()
-            // Android 12+: accent from the system (wallpaper-based) palette, like Material You.
-            // Older versions keep the fixed accent chosen in settings.
-            val accent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
+            // Material You (Android 12+): background, text and accent from the wallpaper palette.
+            // Older versions, or with dynamic colors off, use fixed colors and the chosen accent.
+            val sys = cfg.dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val bgRgb: Int
+            val fg: Int
+            val fg2: Int
+            val accent: Int
+            if (sys) {
+                bgRgb = ctx.getColor(
+                    if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50,
+                ) and 0xFFFFFF
+                fg = ctx.getColor(if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900)
+                fg2 = ctx.getColor(if (dark) android.R.color.system_neutral2_300 else android.R.color.system_neutral2_700)
+                accent = ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
             } else {
-                Accents.colors[cfg.accent]
+                bgRgb = if (dark) 0x1C1C1E else 0xFFFFFF
+                fg = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+                fg2 = if (dark) 0xFFB8B8BE.toInt() else 0xFF555560.toInt()
+                accent = Accents.colors[cfg.accent]
             }
 
             rv.setInt(R.id.bg, "setColorFilter", 0xFF000000.toInt() or bgRgb)
@@ -109,12 +119,13 @@ class ScheduleWidget : AppWidgetProvider() {
 
             text(R.id.header, m.header, fg2, 12f)
             text(R.id.gear, "⚙", fg2, 14f)
+            rv.setViewVisibility(R.id.headRow, if (cfg.header) View.VISIBLE else View.GONE)
             text(R.id.label, m.label.uppercase(), accent, 12f)
             text(R.id.title, m.title, fg, 22f)
             text(R.id.sub, m.sub, fg2, 13f)
             rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty()) View.GONE else View.VISIBLE)
 
-            if (m.cdEnd != null) {
+            if (m.cdEnd != null && cfg.countdown) {
                 rv.setViewVisibility(R.id.cdRow, View.VISIBLE)
                 text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, 13f)
                 rv.setTextColor(R.id.cd, accent)
