@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ByFilipp Widget</string>
+    <string name="lbl_now">Now · %1$d/%2$d</string>
+    <string name="lbl_next">Next · %1$d/%2$d</string>
+    <string name="lbl_tomorrow">Tomorrow</string>
+    <string name="lbl_none">No lessons</string>
+    <string name="cd_ends">ends in</string>
+    <string name="cd_starts">starts in</string>
+    <string name="s_widget">Widget</string>
+    <string name="s_theme">Theme</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="s_accent">Accent color</string>
+    <string name="s_opacity">Background opacity</string>
+    <string name="s_textsize">Text size</string>
+    <string name="s_teacher">Show teacher</string>
+    <string name="s_times">Show lesson times</string>
+    <string name="s_upcoming">Upcoming lessons shown</string>
+    <string name="s_data">Data (shared by all widgets)</string>
+    <string name="s_schedule">Schedule: "# Day" header, then "Subject | Teacher" per lesson</string>
+    <string name="s_bells">Lesson times: one row per lesson</string>
+    <string name="s_exact">Allow exact alarms (on-time updates)</string>
+    <string name="s_save">Save</string>
+    <string name="s_add_lesson">Add lesson</string>
+    <string name="s_del">Delete</string>
+    <string name="s_bells_hint">HH:MM</string>
+    <string-array name="accent_names">
+        <item>Blue</item>
+        <item>Green</item>
+        <item>Orange</item>
+        <item>Pink</item>
+        <item>Purple</item>
+        <item>Red</item>
+    </string-array>
+</resources>
