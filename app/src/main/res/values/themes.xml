@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight.NoActionBar">
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:colorAccent">#4C8DFF</item>
-        <item name="android:windowBackground">@android:color/background_light</item>
     </style>
 </resources>
