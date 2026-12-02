@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s_appearance">Appearance</string>
+    <string name="s_content">Content</string>
+    <string name="s_dynamic">Dynamic colors (from wallpaper)</string>
+    <string name="s_show_header">Show date header</string>
+    <string name="s_show_cd">Show countdown</string>
+    <string name="s_bells_mon">Bell times: Monday</string>
+    <string name="s_bells_tf">Bell times: Tuesday to Friday</string>
+    <string name="s_bells_sat">Bell times: Saturday</string>
+    <string name="s_schedule_title">Schedule</string>
+</resources>
