@@ -9,4 +9,9 @@
     <string name="s_bells_tf">Bell times: Tuesday to Friday</string>
     <string name="s_bells_sat">Bell times: Saturday</string>
     <string name="s_schedule_title">Schedule</string>
+    <string name="s_app_title">Settings</string>
+    <string name="s_nav_bells">Bells</string>
+    <string name="s_nav_info">Info</string>
+    <string name="s_info_howto">Add the widget from the home screen widget list. Tap the widget to change its settings. Bell times and the schedule are shared by all widgets.</string>
+    <string name="s_info_battery">If the widget does not switch lessons on time: set battery use of this app to No restrictions, turn on autostart (Xiaomi and HyperOS) and allow exact alarms.</string>
 </resources>
