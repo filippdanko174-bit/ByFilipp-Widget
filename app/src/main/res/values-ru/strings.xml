@@ -19,12 +19,9 @@
     <string name="s_upcoming">Сколько уроков дальше показывать</string>
     <string name="s_data">Данные (общие для всех виджетов)</string>
     <string name="s_schedule">Расписание: заголовок "# День", затем "Предмет | Учитель" на урок</string>
-    <string name="s_bells">Время уроков: одна строка на урок</string>
+    <string name="s_bells">Звонки: ЧЧ:ММ-ЧЧ:ММ на каждый урок по порядку</string>
     <string name="s_exact">Разрешить точные будильники (обновление вовремя)</string>
     <string name="s_save">Сохранить</string>
-    <string name="s_add_lesson">Добавить урок</string>
-    <string name="s_del">Удалить</string>
-    <string name="s_bells_hint">ЧЧ:ММ</string>
     <string-array name="accent_names">
         <item>Синий</item>
         <item>Зелёный</item>
@@ -33,4 +30,7 @@
         <item>Фиолетовый</item>
         <item>Красный</item>
     </string-array>
+    <string name="s_add_lesson">Добавить урок</string>
+    <string name="s_del">Удалить</string>
+    <string name="s_bells_hint">HH:MM</string>
 </resources>
