@@ -30,7 +30,7 @@ object Planner {
         nowMs: Long,
         cfg: WidgetCfg,
         sched: Map<Int, List<Lesson>>,
-        bells: List<Slot>,
+        bellsByDay: Map<Int, List<Slot>>,
     ): Model {
         val zone = ZoneId.systemDefault()
         val loc = Locale.getDefault()
@@ -52,13 +52,14 @@ object Planner {
             }
         }
 
-        fun rows(ls: List<Lesson>, from: Int, n: Int): List<String> =
+        fun rows(ls: List<Lesson>, bells: List<Slot>, from: Int, n: Int): List<String> =
             (from until n).take(cfg.upcoming).map { i ->
                 if (cfg.times) "${i + 1} · ${hm(bells[i].start)} · ${ls[i].subject}"
                 else "${i + 1} · ${ls[i].subject}"
             }
 
         val ls = sched[today.dayOfWeek.value].orEmpty()
+        val bells = bellsByDay[today.dayOfWeek.value].orEmpty()
         val n = minOf(ls.size, bells.size)
 
         var state = DONE
@@ -84,7 +85,7 @@ object Planner {
                 return Model(
                     header, ctx.getString(R.string.lbl_now, idx + 1, n), ls[idx].subject,
                     sub(ls[idx], bells[idx]), ctx.getString(R.string.cd_ends), end,
-                    rows(ls, idx + 1, n), minOf(end, midnight),
+                    rows(ls, bells, idx + 1, n), minOf(end, midnight),
                 )
             }
             BEFORE, BREAK -> {
@@ -92,7 +93,7 @@ object Planner {
                 return Model(
                     header, ctx.getString(R.string.lbl_next, idx + 1, n), ls[idx].subject,
                     sub(ls[idx], bells[idx]), ctx.getString(R.string.cd_starts), start,
-                    rows(ls, idx + 1, n), minOf(start, midnight),
+                    rows(ls, bells, idx + 1, n), minOf(start, midnight),
                 )
             }
         }
@@ -101,11 +102,12 @@ object Planner {
         for (k in 1..7) {
             val d = today.plusDays(k.toLong())
             val l2 = sched[d.dayOfWeek.value].orEmpty()
-            val n2 = minOf(l2.size, bells.size)
+            val b2 = bellsByDay[d.dayOfWeek.value].orEmpty()
+            val n2 = minOf(l2.size, b2.size)
             if (n2 > 0) {
                 val label = if (k == 1) ctx.getString(R.string.lbl_tomorrow)
                 else d.dayOfWeek.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase(loc) }
-                return Model(header, label, l2[0].subject, sub(l2[0], bells[0]), null, null, rows(l2, 1, n2), midnight)
+                return Model(header, label, l2[0].subject, sub(l2[0], b2[0]), null, null, rows(l2, b2, 1, n2), midnight)
             }
         }
         return Model(header, ctx.getString(R.string.lbl_none), "", "", null, null, emptyList(), midnight)
