@@ -9,4 +9,9 @@
     <string name="s_bells_tf">Звонки: вторник–пятница</string>
     <string name="s_bells_sat">Звонки: суббота</string>
     <string name="s_schedule_title">Расписание</string>
+    <string name="s_app_title">Настройки</string>
+    <string name="s_nav_bells">Звонки</string>
+    <string name="s_nav_info">Инфо</string>
+    <string name="s_info_howto">Добавь виджет из списка виджетов на главном экране. Нажми на виджет, чтобы открыть его настройки. Звонки и расписание общие для всех виджетов.</string>
+    <string name="s_info_battery">Если виджет не переключает уроки вовремя: в настройках батареи для этого приложения выбери «Без ограничений», включи автозапуск (Xiaomi и HyperOS) и разреши точные будильники.</string>
 </resources>
