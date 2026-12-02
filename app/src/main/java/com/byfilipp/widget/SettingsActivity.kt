@@ -106,7 +106,7 @@ class SettingsActivity : Activity() {
 
         col.addView(head(R.string.s_data))
 
-        // Lesson times: one row per lesson (start and end), starts from the stored list, "+" adds a row.
+        // Bell times: one row per lesson (start and end), starts with the stored list, "+" adds a row.
         col.addView(cap(R.string.s_bells))
         val bellBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(bellBox)
@@ -165,15 +165,16 @@ class SettingsActivity : Activity() {
         val addBtn = Button(this).apply {
             setText(R.string.s_add_lesson)
             setOnClickListener {
-                // Next lesson starts 15 min after the last one ends (or 08:30 if none), lasts 45 min.
+                // Next lesson starts 15 min after the last one ends (or 08:30 if none).
                 val last = rows.lastOrNull()?.second?.text?.toString().orEmpty()
                 val lm = last.split(":").mapNotNull { it.toIntOrNull() }
-                val startMin = if (lm.size == 2) (lm[0] * 60 + lm[1] + 15) % (24 * 60) else 8 * 60 + 30
-                val endMin = (startMin + 45) % (24 * 60)
-                addRow(
-                    String.format("%02d:%02d", startMin / 60, startMin % 60),
-                    String.format("%02d:%02d", endMin / 60, endMin % 60),
-                )
+                val start = if (lm.size == 2) {
+                    val t = (lm[0] * 60 + lm[1] + 15) % (24 * 60)
+                    String.format("%02d:%02d", t / 60, t % 60)
+                } else "08:30"
+                val s = start.split(":").map { it.toInt() }
+                val end = (s[0] * 60 + s[1] + 45) % (24 * 60)
+                addRow(start, String.format("%02d:%02d", end / 60, end % 60))
                 renumber()
             }
         }
