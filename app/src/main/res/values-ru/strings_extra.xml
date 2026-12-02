@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s_appearance">Оформление</string>
+    <string name="s_content">Содержимое</string>
+    <string name="s_dynamic">Динамические цвета (из обоев)</string>
+    <string name="s_show_header">Показывать дату сверху</string>
+    <string name="s_show_cd">Показывать обратный отсчёт</string>
+    <string name="s_bells_mon">Звонки: понедельник</string>
+    <string name="s_bells_tf">Звонки: вторник–пятница</string>
+    <string name="s_bells_sat">Звонки: суббота</string>
+    <string name="s_schedule_title">Расписание</string>
+</resources>
