@@ -55,7 +55,8 @@ object Defaults {
 """
 
     // PLACEHOLDER bell times: the screenshot has no times. Replace with the real school bells.
-    const val BELLS = """08:30-09:15
+    const val BELLS = """# PLACEHOLDER: replace with your school's real bell times
+08:30-09:15
 09:30-10:15
 10:30-11:15
 11:30-12:15
