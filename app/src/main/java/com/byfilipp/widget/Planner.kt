@@ -1,0 +1,113 @@
+package com.byfilipp.widget
+
+import android.content.Context
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+data class Model(
+    val header: String,
+    val label: String,
+    val title: String,
+    val sub: String,
+    val cdLabel: String?,
+    val cdEnd: Long?,
+    val rows: List<String>,
+    val refreshAt: Long,
+)
+
+object Planner {
+    private const val BEFORE = 0
+    private const val DURING = 1
+    private const val BREAK = 2
+    private const val DONE = 3
+
+    fun build(
+        ctx: Context,
+        nowMs: Long,
+        cfg: WidgetCfg,
+        sched: Map<Int, List<Lesson>>,
+        bells: List<Slot>,
+    ): Model {
+        val zone = ZoneId.systemDefault()
+        val loc = Locale.getDefault()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+
+        fun at(d: LocalDate, min: Int): Long =
+            d.atStartOfDay(zone).plusMinutes(min.toLong()).toInstant().toEpochMilli()
+
+        fun hm(m: Int): String = String.format(Locale.ROOT, "%02d:%02d", m / 60, m % 60)
+
+        val midnight = at(today.plusDays(1), 0)
+        val header = today.format(DateTimeFormatter.ofPattern("EEE, d MMM", loc))
+
+        fun sub(l: Lesson, s: Slot): String = buildString {
+            if (cfg.times) append(hm(s.start)).append("–").append(hm(s.end))
+            if (cfg.teacher && l.teacher.isNotEmpty()) {
+                if (isNotEmpty()) append(" · ")
+                append(l.teacher)
+            }
+        }
+
+        fun rows(ls: List<Lesson>, from: Int, n: Int): List<String> =
+            (from until n).take(cfg.upcoming).map { i ->
+                if (cfg.times) "${i + 1} · ${hm(bells[i].start)} · ${ls[i].subject}"
+                else "${i + 1} · ${ls[i].subject}"
+            }
+
+        val ls = sched[today.dayOfWeek.value].orEmpty()
+        val n = minOf(ls.size, bells.size)
+
+        var state = DONE
+        var idx = -1
+        if (n > 0) {
+            if (nowMs < at(today, bells[0].start)) {
+                state = BEFORE; idx = 0
+            } else {
+                for (i in 0 until n) {
+                    val s = at(today, bells[i].start)
+                    val e = at(today, bells[i].end)
+                    if (nowMs in s until e) { state = DURING; idx = i; break }
+                    if (i + 1 < n && nowMs >= e && nowMs < at(today, bells[i + 1].start)) {
+                        state = BREAK; idx = i + 1; break
+                    }
+                }
+            }
+        }
+
+        when (state) {
+            DURING -> {
+                val end = at(today, bells[idx].end)
+                return Model(
+                    header, ctx.getString(R.string.lbl_now, idx + 1, n), ls[idx].subject,
+                    sub(ls[idx], bells[idx]), ctx.getString(R.string.cd_ends), end,
+                    rows(ls, idx + 1, n), minOf(end, midnight),
+                )
+            }
+            BEFORE, BREAK -> {
+                val start = at(today, bells[idx].start)
+                return Model(
+                    header, ctx.getString(R.string.lbl_next, idx + 1, n), ls[idx].subject,
+                    sub(ls[idx], bells[idx]), ctx.getString(R.string.cd_starts), start,
+                    rows(ls, idx + 1, n), minOf(start, midnight),
+                )
+            }
+        }
+
+        // DONE: today has no (more) lessons, show the next school day.
+        for (k in 1..7) {
+            val d = today.plusDays(k.toLong())
+            val l2 = sched[d.dayOfWeek.value].orEmpty()
+            val n2 = minOf(l2.size, bells.size)
+            if (n2 > 0) {
+                val label = if (k == 1) ctx.getString(R.string.lbl_tomorrow)
+                else d.dayOfWeek.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase(loc) }
+                return Model(header, label, l2[0].subject, sub(l2[0], bells[0]), null, null, rows(l2, 1, n2), midnight)
+            }
+        }
+        return Model(header, ctx.getString(R.string.lbl_none), "", "", null, null, emptyList(), midnight)
+    }
+}
