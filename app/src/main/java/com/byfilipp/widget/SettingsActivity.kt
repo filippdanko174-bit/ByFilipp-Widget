@@ -45,16 +45,16 @@ class SettingsActivity : Activity() {
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(16), px(16), px(16), px(24))
+            setPadding(px(20), px(12), px(20), px(32))
         }
 
         fun head(t: Int) = TextView(this).apply {
-            setText(t); textSize = 18f; typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, px(16), 0, px(4))
+            setText(t); textSize = 20f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, px(24), 0, px(8))
         }
 
         fun cap(t: Int) = TextView(this).apply {
-            setText(t); textSize = 14f; setPadding(0, px(10), 0, px(2))
+            setText(t); textSize = 15f; setPadding(0, px(14), 0, px(4))
         }
 
         fun seek(titleRes: Int, min: Int, max: Int, v: Int, suffix: String): SeekBar {
