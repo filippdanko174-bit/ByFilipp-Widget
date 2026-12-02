@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ByFilipp Widget</string>
+    <string name="lbl_now">Сейчас · %1$d/%2$d</string>
+    <string name="lbl_next">Дальше · %1$d/%2$d</string>
+    <string name="lbl_tomorrow">Завтра</string>
+    <string name="lbl_none">Уроков нет</string>
+    <string name="cd_ends">до конца</string>
+    <string name="cd_starts">до начала</string>
+    <string name="s_widget">Виджет</string>
+    <string name="s_theme">Тема</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="s_accent">Акцентный цвет</string>
+    <string name="s_opacity">Прозрачность фона</string>
+    <string name="s_textsize">Размер текста</string>
+    <string name="s_teacher">Показывать учителя</string>
+    <string name="s_times">Показывать время уроков</string>
+    <string name="s_upcoming">Сколько уроков дальше показывать</string>
+    <string name="s_data">Данные (общие для всех виджетов)</string>
+    <string name="s_schedule">Расписание: заголовок "# День", затем "Предмет | Учитель" на урок</string>
+    <string name="s_bells">Время уроков: одна строка на урок</string>
+    <string name="s_exact">Разрешить точные будильники (обновление вовремя)</string>
+    <string name="s_save">Сохранить</string>
+    <string name="s_add_lesson">Добавить урок</string>
+    <string name="s_del">Удалить</string>
+    <string name="s_bells_hint">ЧЧ:ММ</string>
+    <string-array name="accent_names">
+        <item>Синий</item>
+        <item>Зелёный</item>
+        <item>Оранжевый</item>
+        <item>Розовый</item>
+        <item>Фиолетовый</item>
+        <item>Красный</item>
+    </string-array>
+</resources>
