@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight.NoActionBar">
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <!-- Android 12+: accent from the wallpaper palette (Material You). -->
         <item name="android:colorAccent">@android:color/system_accent1_600</item>
     </style>
