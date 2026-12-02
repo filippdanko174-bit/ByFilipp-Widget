@@ -6,10 +6,13 @@ data class WidgetCfg(
     val theme: Int = 0,          // 0 dark, 1 light
     val alpha: Int = 85,         // background opacity, percent
     val scale: Int = 100,        // text size, percent
-    val accent: Int = 0,         // index into Accents.colors
+    val accent: Int = 0,         // index into Accents.colors (used when dynamic colors are off)
     val teacher: Boolean = true,
     val times: Boolean = true,
     val upcoming: Int = 3,       // 0..5
+    val dynamic: Boolean = true, // Material You colors from the wallpaper (Android 12+)
+    val header: Boolean = true,  // date row with the gear
+    val countdown: Boolean = true,
 )
 
 object Accents {
@@ -26,15 +29,16 @@ class Store(ctx: Context) {
         get() = sp.getString("schedule", Defaults.SCHEDULE) ?: Defaults.SCHEDULE
         set(v) { sp.edit().putString("schedule", v).apply() }
 
+    // New key: bell times are now per day group (Mon / Tue-Fri / Sat).
     var bellsText: String
-        get() = sp.getString("bells", Defaults.BELLS) ?: Defaults.BELLS
-        set(v) { sp.edit().putString("bells", v).apply() }
+        get() = sp.getString("bells2", Defaults.BELLS) ?: Defaults.BELLS
+        set(v) { sp.edit().putString("bells2", v).apply() }
 
     fun schedule(): Map<Int, List<Lesson>> =
         runCatching { Parse.schedule(scheduleText) }.getOrElse { Parse.schedule(Defaults.SCHEDULE) }
 
-    fun bells(): List<Slot> =
-        runCatching { Parse.bells(bellsText) }.getOrElse { Parse.bells(Defaults.BELLS) }
+    fun bells(): Map<Int, List<Slot>> =
+        runCatching { Parse.bellsMap(bellsText) }.getOrElse { Parse.bellsMap(Defaults.BELLS) }
 
     /** Per-widget settings; falls back to the defaults saved under id 0, then to built-ins. */
     fun loadCfg(id: Int): WidgetCfg {
@@ -48,6 +52,9 @@ class Store(ctx: Context) {
             teacher = sp.getBoolean("${p}_teacher", d.teacher),
             times = sp.getBoolean("${p}_times", d.times),
             upcoming = sp.getInt("${p}_upcoming", d.upcoming).coerceIn(0, 5),
+            dynamic = sp.getBoolean("${p}_dynamic", d.dynamic),
+            header = sp.getBoolean("${p}_header", d.header),
+            countdown = sp.getBoolean("${p}_countdown", d.countdown),
         )
     }
 
@@ -61,13 +68,19 @@ class Store(ctx: Context) {
             .putBoolean("${p}_teacher", c.teacher)
             .putBoolean("${p}_times", c.times)
             .putInt("${p}_upcoming", c.upcoming)
+            .putBoolean("${p}_dynamic", c.dynamic)
+            .putBoolean("${p}_header", c.header)
+            .putBoolean("${p}_countdown", c.countdown)
             .apply()
     }
 
     fun deleteCfg(ids: IntArray) {
         val e = sp.edit()
         for (id in ids) {
-            for (k in listOf("theme", "alpha", "scale", "accent", "teacher", "times", "upcoming")) {
+            for (k in listOf(
+                "theme", "alpha", "scale", "accent", "teacher", "times", "upcoming",
+                "dynamic", "header", "countdown",
+            )) {
                 e.remove("w${id}_$k")
             }
         }
