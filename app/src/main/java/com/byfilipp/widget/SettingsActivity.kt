@@ -44,7 +44,7 @@ import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating bottom navigation. Bell times are edited as numbered rows with inline validation.
+ * floating bottom navigation. Schedule is edited as a table: rows are lesson numbers, columns are days.
  * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
@@ -56,6 +56,14 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var styleHolder: LinearLayout
     private var selectedStyle = Styles.MATERIAL
     private val styleIds = HashMap<Int, String>()
+
+    // Schedule table: one row per lesson number, six day columns (Mon..Sat).
+    private val tableRows = mutableListOf<LinearLayout>()
+    private val tableCells = mutableListOf<Array<TextInputEditText>>()
+    private lateinit var tableBox: LinearLayout
+
+    private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+    private val dayTitles = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
 
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -320,7 +328,78 @@ class SettingsActivity : AppCompatActivity() {
         rebuildStyles()
     }
 
-    private fun showImportDialog(target: TextInputEditText) {
+    // ---------- Schedule table ----------
+
+    /** Adds one lesson row with six day cells, filled from [texts] (one per day column). */
+    private fun addTableRow(texts: List<String>) {
+        val n = tableRows.size + 1
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, px(3), 0, px(3))
+        val num = TextView(this)
+        num.text = "$n"
+        num.textSize = 14f
+        num.typeface = Typeface.DEFAULT_BOLD
+        num.setTextColor(primary())
+        num.gravity = Gravity.CENTER
+        row.addView(num, LinearLayout.LayoutParams(px(28), WRAP))
+        val cells = Array(6) { d ->
+            val til = TextInputLayout(this)
+            val r = px(10).toFloat()
+            til.setBoxCornerRadii(r, r, r, r)
+            val et = TextInputEditText(til.context)
+            et.setText(texts.getOrElse(d) { "" })
+            et.hint = "Предмет | Учитель"
+            et.textSize = 13f
+            et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            til.addView(et)
+            row.addView(til, LinearLayout.LayoutParams(px(150), WRAP))
+            et
+        }
+        tableBox.addView(row)
+        tableRows.add(row)
+        tableCells.add(cells)
+    }
+
+    private fun clearTable() {
+        tableBox.removeAllViews()
+        tableRows.clear()
+        tableCells.clear()
+    }
+
+    /** Fills the table from schedule text: row i = i-th lesson of every day. */
+    private fun loadTable(text: String) {
+        clearTable()
+        val sched = Parse.schedule(text)
+        val count = (0..5).maxOf { sched[it + 1]?.size ?: 0 }
+        for (i in 0 until count) {
+            val texts = (0..5).map { d ->
+                val l = sched[d + 1]?.getOrNull(i)
+                when {
+                    l == null -> ""
+                    l.teacher.isEmpty() -> l.subject
+                    else -> "${l.subject} | ${l.teacher}"
+                }
+            }
+            addTableRow(texts)
+        }
+    }
+
+    /** Table to schedule text. Empty cells become "—" so lesson numbers stay aligned with bell times. */
+    private fun tableToText(): String {
+        val sb = StringBuilder()
+        for (d in 0..5) {
+            sb.append("# ").append(dayKeys[d]).append('\n')
+            for (cells in tableCells) {
+                val t = cells[d].text?.toString().orEmpty().trim()
+                sb.append(if (t.isEmpty()) "—" else t).append('\n')
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun showImportDialog() {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(px(24), px(8), px(24), 0)
@@ -348,7 +427,7 @@ class SettingsActivity : AppCompatActivity() {
             .setPositiveButton(R.string.s_apply) { _, _ ->
                 try {
                     val out = Importer.fromDiary(til.editText?.text?.toString().orEmpty())
-                    target.setText(out)
+                    loadTable(out)
                     val n = out.lines().count { it.contains(" | ") }
                     Toast.makeText(this, getString(R.string.s_import_ok, n), Toast.LENGTH_LONG).show()
                 } catch (e: IllegalArgumentException) {
@@ -567,28 +646,60 @@ class SettingsActivity : AppCompatActivity() {
         val tfSec = BellSection(c1, R.string.s_bells_tf, bellMap[2].orEmpty())
         val satSec = BellSection(c1, R.string.s_bells_sat, bellMap[6].orEmpty())
 
-        // Page 2: schedule text + import
+        // Page 2: schedule as a table (rows = lesson numbers, columns = days)
         val (p2, c2) = page()
         val sched = card(c2, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
-        hint(sched, "Строка «# Mon», «# Tue», … задаёт день. Ниже — урок в формате «Предмет | Учитель».")
-        val schedTil = TextInputLayout(this)
-        val rr = px(20).toFloat()
-        schedTil.setBoxCornerRadii(rr, rr, rr, rr)
-        val schedEt = TextInputEditText(schedTil.context)
-        schedEt.setText(store.scheduleText)
-        schedEt.typeface = Typeface.MONOSPACE
-        schedEt.textSize = 12f
-        schedEt.gravity = Gravity.TOP
-        schedEt.minLines = 10
-        schedEt.inputType = InputType.TYPE_CLASS_TEXT or
-            InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        schedTil.addView(schedEt)
-        sched.addView(schedTil, LinearLayout.LayoutParams(MATCH, WRAP))
+        hint(sched, "Строки — номера уроков, колонки — дни недели. Пустая ячейка — «—».")
+
+        val headRow = LinearLayout(this)
+        headRow.orientation = LinearLayout.HORIZONTAL
+        headRow.setPadding(0, px(6), 0, px(2))
+        val blank = TextView(this)
+        headRow.addView(blank, LinearLayout.LayoutParams(px(28), WRAP))
+        for (t in dayTitles) {
+            val h = TextView(this)
+            h.text = t
+            h.textSize = 14f
+            h.typeface = Typeface.DEFAULT_BOLD
+            h.setTextColor(variant())
+            h.gravity = Gravity.CENTER
+            headRow.addView(h, LinearLayout.LayoutParams(px(150), WRAP))
+        }
+        val tableScroll = HorizontalScrollView(this)
+        tableScroll.isHorizontalScrollBarEnabled = true
+        val tableCol = LinearLayout(this)
+        tableCol.orientation = LinearLayout.VERTICAL
+        tableCol.addView(headRow)
+        tableBox = LinearLayout(this)
+        tableBox.orientation = LinearLayout.VERTICAL
+        tableCol.addView(tableBox)
+        tableScroll.addView(tableCol)
+        sched.addView(tableScroll, LinearLayout.LayoutParams(MATCH, WRAP))
+        loadTable(store.scheduleText)
+
+        val tableBtns = LinearLayout(this)
+        tableBtns.orientation = LinearLayout.HORIZONTAL
+        val addRowBtn = pill(R.string.s_add_row, false)
+        val delRowBtn = pill(R.string.s_del_row, false)
+        addRowBtn.setOnClickListener { addTableRow(List(6) { "" }) }
+        delRowBtn.setOnClickListener {
+            if (tableRows.isNotEmpty()) {
+                tableBox.removeView(tableRows.removeAt(tableRows.size - 1))
+                tableCells.removeAt(tableCells.size - 1)
+            }
+        }
+        val lbt = LinearLayout.LayoutParams(0, WRAP, 1f)
+        lbt.marginEnd = px(6)
+        tableBtns.addView(addRowBtn, lbt)
+        tableBtns.addView(delRowBtn, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val ltb = LinearLayout.LayoutParams(MATCH, WRAP)
+        ltb.topMargin = px(10)
+        sched.addView(tableBtns, ltb)
+
         val importBtn = pill(R.string.s_import, false)
-        importBtn.setOnClickListener { showImportDialog(schedEt) }
+        importBtn.setOnClickListener { showImportDialog() }
         val lpi = LinearLayout.LayoutParams(MATCH, WRAP)
-        lpi.topMargin = px(10)
+        lpi.topMargin = px(8)
         sched.addView(importBtn, lpi)
 
         // Page 3: info
@@ -676,15 +787,16 @@ class SettingsActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val bellsText = "# Mon\n${mon.orEmpty()}# Tue-Fri\n${tf.orEmpty()}# Sat\n${sat.orEmpty()}"
+            val schedText = tableToText()
             try {
-                Parse.schedule(schedEt.text.toString())
+                Parse.schedule(schedText)
                 Parse.bellsMap(bellsText)
             } catch (e: IllegalArgumentException) {
                 nav.selectedItemId = 3
                 Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            store.scheduleText = schedEt.text.toString()
+            store.scheduleText = schedText
             store.bellsText = bellsText
             store.saveCfg(
                 if (hasWidget) widgetId else 0,
