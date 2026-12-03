@@ -44,8 +44,8 @@ import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating bottom navigation. Schedule is edited as a table: rows are lesson numbers, columns are days.
- * Launched without a widget id it edits the defaults (id 0).
+ * floating bottom navigation. The schedule is one column: a card per day with numbered lessons
+ * and its own "add lesson" button. Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -57,13 +57,13 @@ class SettingsActivity : AppCompatActivity() {
     private var selectedStyle = Styles.MATERIAL
     private val styleIds = HashMap<Int, String>()
 
-    // Schedule table: one row per lesson number, six day columns (Mon..Sat).
-    private val tableRows = mutableListOf<LinearLayout>()
-    private val tableCells = mutableListOf<Array<TextInputEditText>>()
-    private lateinit var tableBox: LinearLayout
+    // Schedule editor: per day (Mon..Sat) a list of lesson rows.
+    private lateinit var dayBoxes: Array<LinearLayout>
+    private val dayRowViews = Array(6) { mutableListOf<LinearLayout>() }
+    private val dayFields = Array(6) { mutableListOf<TextInputEditText>() }
 
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-    private val dayTitles = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+    private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
 
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -83,8 +83,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun primaryContainer() =
         themeColor(com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF.toInt())
 
-    /** Big rounded tonal card with an icon + title, added to [parent]; returns the content column. */
-    private fun card(parent: LinearLayout, titleRes: Int, iconRes: Int): LinearLayout {
+    /** Big rounded tonal card with an icon + title text, added to [parent]; returns the content column. */
+    private fun cardText(parent: LinearLayout, titleText: String, iconRes: Int): LinearLayout {
         val mc = MaterialCardView(this)
         mc.radius = px(28).toFloat()
         mc.cardElevation = 0f
@@ -108,7 +108,7 @@ class SettingsActivity : AppCompatActivity() {
         ic.setColorFilter(primary())
         head.addView(ic, LinearLayout.LayoutParams(px(24), px(24)))
         val t = TextView(this)
-        t.setText(titleRes)
+        t.text = titleText
         t.textSize = 18f
         t.typeface = Typeface.DEFAULT_BOLD
         t.setTextColor(primary())
@@ -119,6 +119,9 @@ class SettingsActivity : AppCompatActivity() {
         parent.addView(mc)
         return inner
     }
+
+    private fun card(parent: LinearLayout, titleRes: Int, iconRes: Int): LinearLayout =
+        cardText(parent, getString(titleRes), iconRes)
 
     private fun caption(parent: LinearLayout, textRes: Int) {
         val t = TextView(this)
@@ -328,72 +331,80 @@ class SettingsActivity : AppCompatActivity() {
         rebuildStyles()
     }
 
-    // ---------- Schedule table ----------
+    // ---------- Schedule: one card per day ----------
 
-    /** Adds one lesson row with six day cells, filled from [texts] (one per day column). */
-    private fun addTableRow(texts: List<String>) {
-        val n = tableRows.size + 1
+    private fun renumber(d: Int) {
+        for ((i, row) in dayRowViews[d].withIndex()) {
+            (row.getChildAt(0) as TextView).text = "${i + 1}."
+        }
+    }
+
+    /** Adds a lesson row ("1.  [Предмет | Учитель]  ✕") to day [d] (0 = Monday). */
+    private fun addLesson(d: Int, text: String) {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(0, px(3), 0, px(3))
+
         val num = TextView(this)
-        num.text = "$n"
-        num.textSize = 14f
+        num.textSize = 15f
         num.typeface = Typeface.DEFAULT_BOLD
         num.setTextColor(primary())
-        num.gravity = Gravity.CENTER
-        row.addView(num, LinearLayout.LayoutParams(px(28), WRAP))
-        val cells = Array(6) { d ->
-            val til = TextInputLayout(this)
-            val r = px(10).toFloat()
-            til.setBoxCornerRadii(r, r, r, r)
-            val et = TextInputEditText(til.context)
-            et.setText(texts.getOrElse(d) { "" })
-            et.hint = "Предмет | Учитель"
-            et.textSize = 13f
-            et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            til.addView(et)
-            row.addView(til, LinearLayout.LayoutParams(px(150), WRAP))
-            et
-        }
-        tableBox.addView(row)
-        tableRows.add(row)
-        tableCells.add(cells)
-    }
+        row.addView(num, LinearLayout.LayoutParams(px(34), WRAP))
 
-    private fun clearTable() {
-        tableBox.removeAllViews()
-        tableRows.clear()
-        tableCells.clear()
-    }
+        val til = TextInputLayout(this)
+        til.hint = "Предмет | Учитель"
+        val r = px(14).toFloat()
+        til.setBoxCornerRadii(r, r, r, r)
+        val et = TextInputEditText(til.context)
+        et.setText(text)
+        et.textSize = 15f
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        til.addView(et)
+        row.addView(til, LinearLayout.LayoutParams(0, WRAP, 1f))
 
-    /** Fills the table from schedule text: row i = i-th lesson of every day. */
-    private fun loadTable(text: String) {
-        clearTable()
-        val sched = Parse.schedule(text)
-        val count = (0..5).maxOf { sched[it + 1]?.size ?: 0 }
-        for (i in 0 until count) {
-            val texts = (0..5).map { d ->
-                val l = sched[d + 1]?.getOrNull(i)
-                when {
-                    l == null -> ""
-                    l.teacher.isEmpty() -> l.subject
-                    else -> "${l.subject} | ${l.teacher}"
-                }
+        val del = MaterialButton(this)
+        del.text = "✕"
+        del.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+        del.setTextColor(primary())
+        row.addView(del)
+        del.setOnClickListener {
+            val i = dayRowViews[d].indexOf(row)
+            if (i >= 0) {
+                dayRowViews[d].removeAt(i)
+                dayFields[d].removeAt(i)
+                dayBoxes[d].removeView(row)
+                renumber(d)
             }
-            addTableRow(texts)
+        }
+
+        dayBoxes[d].addView(row)
+        dayRowViews[d].add(row)
+        dayFields[d].add(et)
+        renumber(d)
+    }
+
+    /** Fills every day from schedule text. */
+    private fun loadSchedule(text: String) {
+        val sched = Parse.schedule(text)
+        for (d in 0..5) {
+            dayBoxes[d].removeAllViews()
+            dayRowViews[d].clear()
+            dayFields[d].clear()
+            for (l in sched[d + 1].orEmpty()) {
+                addLesson(d, if (l.teacher.isEmpty()) l.subject else "${l.subject} | ${l.teacher}")
+            }
         }
     }
 
-    /** Table to schedule text. Empty cells become "—" so lesson numbers stay aligned with bell times. */
-    private fun tableToText(): String {
+    /** Schedule text from the day cards; empty rows are skipped. */
+    private fun scheduleText(): String {
         val sb = StringBuilder()
         for (d in 0..5) {
             sb.append("# ").append(dayKeys[d]).append('\n')
-            for (cells in tableCells) {
-                val t = cells[d].text?.toString().orEmpty().trim()
-                sb.append(if (t.isEmpty()) "—" else t).append('\n')
+            for (et in dayFields[d]) {
+                val t = et.text?.toString().orEmpty().trim()
+                if (t.isNotEmpty()) sb.append(t).append('\n')
             }
         }
         return sb.toString()
@@ -427,7 +438,7 @@ class SettingsActivity : AppCompatActivity() {
             .setPositiveButton(R.string.s_apply) { _, _ ->
                 try {
                     val out = Importer.fromDiary(til.editText?.text?.toString().orEmpty())
-                    loadTable(out)
+                    loadSchedule(out)
                     val n = out.lines().count { it.contains(" | ") }
                     Toast.makeText(this, getString(R.string.s_import_ok, n), Toast.LENGTH_LONG).show()
                 } catch (e: IllegalArgumentException) {
@@ -577,6 +588,11 @@ class SettingsActivity : AppCompatActivity() {
         store = Store(this)
         val cfg = store.loadCfg(if (hasWidget) widgetId else 0)
         selectedStyle = cfg.style
+        dayBoxes = Array(6) {
+            val b = LinearLayout(this)
+            b.orientation = LinearLayout.VERTICAL
+            b
+        }
 
         val outer = FrameLayout(this)
         val blobs = BlobView(this)
@@ -646,61 +662,25 @@ class SettingsActivity : AppCompatActivity() {
         val tfSec = BellSection(c1, R.string.s_bells_tf, bellMap[2].orEmpty())
         val satSec = BellSection(c1, R.string.s_bells_sat, bellMap[6].orEmpty())
 
-        // Page 2: schedule as a table (rows = lesson numbers, columns = days)
+        // Page 2: schedule, one column: a card per day with numbered lessons
         val (p2, c2) = page()
-        val sched = card(c2, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
-        hint(sched, "Строки — номера уроков, колонки — дни недели. Пустая ячейка — «—».")
-
-        val headRow = LinearLayout(this)
-        headRow.orientation = LinearLayout.HORIZONTAL
-        headRow.setPadding(0, px(6), 0, px(2))
-        val blank = TextView(this)
-        headRow.addView(blank, LinearLayout.LayoutParams(px(28), WRAP))
-        for (t in dayTitles) {
-            val h = TextView(this)
-            h.text = t
-            h.textSize = 14f
-            h.typeface = Typeface.DEFAULT_BOLD
-            h.setTextColor(variant())
-            h.gravity = Gravity.CENTER
-            headRow.addView(h, LinearLayout.LayoutParams(px(150), WRAP))
-        }
-        val tableScroll = HorizontalScrollView(this)
-        tableScroll.isHorizontalScrollBarEnabled = true
-        val tableCol = LinearLayout(this)
-        tableCol.orientation = LinearLayout.VERTICAL
-        tableCol.addView(headRow)
-        tableBox = LinearLayout(this)
-        tableBox.orientation = LinearLayout.VERTICAL
-        tableCol.addView(tableBox)
-        tableScroll.addView(tableCol)
-        sched.addView(tableScroll, LinearLayout.LayoutParams(MATCH, WRAP))
-        loadTable(store.scheduleText)
-
-        val tableBtns = LinearLayout(this)
-        tableBtns.orientation = LinearLayout.HORIZONTAL
-        val addRowBtn = pill(R.string.s_add_row, false)
-        val delRowBtn = pill(R.string.s_del_row, false)
-        addRowBtn.setOnClickListener { addTableRow(List(6) { "" }) }
-        delRowBtn.setOnClickListener {
-            if (tableRows.isNotEmpty()) {
-                tableBox.removeView(tableRows.removeAt(tableRows.size - 1))
-                tableCells.removeAt(tableCells.size - 1)
-            }
-        }
-        val lbt = LinearLayout.LayoutParams(0, WRAP, 1f)
-        lbt.marginEnd = px(6)
-        tableBtns.addView(addRowBtn, lbt)
-        tableBtns.addView(delRowBtn, LinearLayout.LayoutParams(0, WRAP, 1f))
-        val ltb = LinearLayout.LayoutParams(MATCH, WRAP)
-        ltb.topMargin = px(10)
-        sched.addView(tableBtns, ltb)
-
+        val schedInfo = card(c2, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
+        hint(schedInfo, "Каждый день — свой список уроков. В строке пиши: Предмет | Учитель.")
         val importBtn = pill(R.string.s_import, false)
         importBtn.setOnClickListener { showImportDialog() }
         val lpi = LinearLayout.LayoutParams(MATCH, WRAP)
         lpi.topMargin = px(8)
-        sched.addView(importBtn, lpi)
+        schedInfo.addView(importBtn, lpi)
+        for (d in 0..5) {
+            val dc = cardText(c2, dayNames[d], R.drawable.ic_nav_calendar)
+            dc.addView(dayBoxes[d])
+            val add = pill(R.string.s_add_lesson, false)
+            add.setOnClickListener { addLesson(d, "") }
+            val lpa = LinearLayout.LayoutParams(MATCH, WRAP)
+            lpa.topMargin = px(8)
+            dc.addView(add, lpa)
+        }
+        loadSchedule(store.scheduleText)
 
         // Page 3: info
         val (p3, c3) = page()
@@ -787,7 +767,7 @@ class SettingsActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val bellsText = "# Mon\n${mon.orEmpty()}# Tue-Fri\n${tf.orEmpty()}# Sat\n${sat.orEmpty()}"
-            val schedText = tableToText()
+            val schedText = scheduleText()
             try {
                 Parse.schedule(schedText)
                 Parse.bellsMap(bellsText)
