@@ -2,8 +2,11 @@ package com.byfilipp.widget
 
 import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -16,17 +19,23 @@ import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.slider.Slider
@@ -34,14 +43,19 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
 /**
- * Material 3 settings screen: big rounded tonal cards, pill buttons, floating bottom navigation.
- * Opened when a widget is added or tapped, and from the launcher. Launched without a widget id it
- * edits the defaults (id 0) used by widgets with no own settings.
+ * Material 3 settings screen: edge-to-edge (no top strip), soft drop shapes in the background,
+ * tonal cards, pill buttons and a floating bottom navigation. Opened when a widget is added or
+ * tapped, and from the launcher. Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    private lateinit var store: Store
+    private lateinit var styleHolder: LinearLayout
+    private var selectedStyle = Styles.MATERIAL
+    private val styleIds = HashMap<Int, String>()
 
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -62,6 +76,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun onSecondaryContainer() =
         themeColor(com.google.android.material.R.attr.colorOnSecondaryContainer, 0xFF1D192B.toInt())
+
+    private fun primaryContainer() =
+        themeColor(com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF.toInt())
 
     /** Big rounded tonal card with an icon + title, added to [parent]; returns the content column. */
     private fun card(parent: LinearLayout, titleRes: Int, iconRes: Int): LinearLayout {
@@ -122,16 +139,15 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /** Segmented single-choice row (like the "2 / 4 / 6" selector). */
-    private fun choice(parent: LinearLayout, labels: List<String>, selected: Int, colors: List<Int>? = null): Choice {
+    private fun choice(parent: LinearLayout, labels: List<String>, selected: Int): Choice {
         val g = MaterialButtonToggleGroup(this)
         g.isSingleSelection = true
         g.isSelectionRequired = true
         val ids = ArrayList<Int>()
-        for ((i, l) in labels.withIndex()) {
+        for (l in labels) {
             val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
             b.id = View.generateViewId()
             b.text = l
-            if (colors != null) b.setTextColor(colors[i])
             g.addView(b, LinearLayout.LayoutParams(0, WRAP, 1f))
             ids.add(b.id)
         }
@@ -187,6 +203,25 @@ class SettingsActivity : AppCompatActivity() {
         return b
     }
 
+    private fun textField(hint: String, value: String, multiline: Boolean = false): TextInputLayout {
+        val til = TextInputLayout(this)
+        til.hint = hint
+        val r = px(16).toFloat()
+        til.setBoxCornerRadii(r, r, r, r)
+        val et = TextInputEditText(til.context)
+        et.setText(value)
+        if (multiline) {
+            et.minLines = 6
+            et.gravity = Gravity.TOP
+            et.inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        } else {
+            et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        til.addView(et)
+        return til
+    }
+
     private fun timeField(value: String): TextInputLayout {
         val til = TextInputLayout(this)
         til.hint = getString(R.string.s_bells_hint)
@@ -209,6 +244,128 @@ class SettingsActivity : AppCompatActivity() {
         col.setPadding(px(16), px(4), px(16), px(16))
         sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
         return sv to col
+    }
+
+    /** Rebuilds the row of style chips (built-in + custom), keeping [selectedStyle] checked. */
+    private fun rebuildStyles() {
+        styleHolder.removeAllViews()
+        styleIds.clear()
+        val all = Styles.all(store.customStyles())
+        if (all.none { it.id == selectedStyle }) selectedStyle = Styles.MATERIAL
+        val g = MaterialButtonToggleGroup(this)
+        g.isSingleSelection = true
+        g.isSelectionRequired = true
+        for (s in all) {
+            val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            b.id = View.generateViewId()
+            b.text = s.name
+            s.light?.let { b.setTextColor(it.accent) }
+            g.addView(b, LinearLayout.LayoutParams(WRAP, WRAP))
+            styleIds[b.id] = s.id
+        }
+        val cur = styleIds.entries.first { it.value == selectedStyle }.key
+        g.check(cur)
+        g.addOnButtonCheckedListener { _, id, checked ->
+            if (checked) selectedStyle = styleIds[id] ?: Styles.MATERIAL
+        }
+        styleHolder.addView(g)
+    }
+
+    private fun showStyleDialog() {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(px(24), px(8), px(24), 0)
+        val name = textField(getString(R.string.s_style_name), "")
+        val bg = textField(getString(R.string.s_style_bg), "#FAF9F5")
+        val fg = textField(getString(R.string.s_style_text), "#141413")
+        val fg2 = textField(getString(R.string.s_style_text2), "#5E5D59")
+        val ac = textField(getString(R.string.s_style_accent), "#D97757")
+        for (f in listOf(name, bg, fg, fg2, ac)) {
+            val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+            lp.topMargin = px(8)
+            col.addView(f, lp)
+        }
+        caption(col, R.string.s_style_radius)
+        val radius = choice(
+            col,
+            listOf(getString(R.string.s_radius_s), getString(R.string.s_radius_m), getString(R.string.s_radius_l)),
+            2,
+        )
+        val sv = ScrollView(this)
+        sv.addView(col)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.s_style_new)
+            .setView(sv)
+            .setPositiveButton(R.string.s_apply) { _, _ ->
+                val cb = Styles.parseColor(fieldText(bg))
+                val cf = Styles.parseColor(fieldText(fg))
+                val cf2 = Styles.parseColor(fieldText(fg2))
+                val ca = Styles.parseColor(fieldText(ac))
+                if (cb == null || cf == null || cf2 == null || ca == null) {
+                    Toast.makeText(this, R.string.s_style_bad, Toast.LENGTH_LONG).show()
+                } else {
+                    val title = fieldText(name).ifEmpty { "Custom" }
+                    val st = WidgetStyle(
+                        "c${System.currentTimeMillis()}", title, Palette(cb, cf, cf2, ca), null,
+                        radius.selected, custom = true,
+                    )
+                    store.saveCustomStyles(store.customStyles() + st)
+                    selectedStyle = st.id
+                    rebuildStyles()
+                }
+            }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
+    }
+
+    private fun deleteSelectedStyle() {
+        val list = store.customStyles()
+        if (list.none { it.id == selectedStyle }) {
+            Toast.makeText(this, R.string.s_style_builtin, Toast.LENGTH_SHORT).show()
+            return
+        }
+        store.saveCustomStyles(list.filter { it.id != selectedStyle })
+        selectedStyle = Styles.MATERIAL
+        rebuildStyles()
+    }
+
+    private fun showImportDialog(target: TextInputEditText) {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(px(24), px(8), px(24), 0)
+        val hint = TextView(this)
+        hint.setText(R.string.s_import_hint)
+        hint.textSize = 14f
+        hint.setTextColor(variant())
+        col.addView(hint)
+
+        var pasted = ""
+        val clip = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        if (clip != null && clip.itemCount > 0) {
+            pasted = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
+        }
+        val til = textField("", if (pasted.contains("понедельник", ignoreCase = true)) pasted else "", true)
+        val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+        lp.topMargin = px(10)
+        col.addView(til, lp)
+        val sv = ScrollView(this)
+        sv.addView(col)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.s_import_title)
+            .setView(sv)
+            .setPositiveButton(R.string.s_apply) { _, _ ->
+                try {
+                    val out = Importer.fromDiary(til.editText?.text?.toString().orEmpty())
+                    target.setText(out)
+                    val n = out.lines().count { it.contains(" | ") }
+                    Toast.makeText(this, getString(R.string.s_import_ok, n), Toast.LENGTH_LONG).show()
+                } catch (e: IllegalArgumentException) {
+                    Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
     }
 
     /** Editable list of bell times (start/end) for one group of days. */
@@ -279,6 +436,15 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Edge-to-edge: no colored strip at the top, the drop shapes reach under the status bar.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !night
+
         val widgetId = intent.getIntExtra(
             AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID,
         )
@@ -287,30 +453,60 @@ class SettingsActivity : AppCompatActivity() {
             setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         }
 
-        val store = Store(this)
+        store = Store(this)
         val cfg = store.loadCfg(if (hasWidget) widgetId else 0)
+        selectedStyle = cfg.style
+
+        val outer = FrameLayout(this)
+        val blobs = BlobView(this)
+        blobs.color = ColorUtils.setAlphaComponent(primaryContainer(), 150)
+        outer.addView(blobs, FrameLayout.LayoutParams(MATCH, MATCH))
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
+        outer.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, b.top, 0, b.bottom)
+            insets
+        }
 
         val title = TextView(this)
         title.setText(R.string.s_app_title)
         title.textSize = 30f
         title.typeface = Typeface.DEFAULT_BOLD
-        title.setPadding(px(24), px(28), px(24), px(8))
+        title.setPadding(px(24), px(20), px(24), px(8))
         root.addView(title)
 
         val frame = FrameLayout(this)
         root.addView(frame, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        // Page 0: widget look and content
+        // Page 0: style, look and content
         val (p0, c0) = page()
+        val styleCard = card(c0, R.string.s_style, R.drawable.ic_nav_palette)
+        val hs = HorizontalScrollView(this)
+        hs.isHorizontalScrollBarEnabled = false
+        styleHolder = LinearLayout(this)
+        hs.addView(styleHolder)
+        styleCard.addView(hs, LinearLayout.LayoutParams(MATCH, WRAP))
+        rebuildStyles()
+        val styleButtons = LinearLayout(this)
+        styleButtons.orientation = LinearLayout.HORIZONTAL
+        val newStyle = pill(R.string.s_style_new, false)
+        val delStyle = pill(R.string.s_style_del, false)
+        newStyle.setOnClickListener { showStyleDialog() }
+        delStyle.setOnClickListener { deleteSelectedStyle() }
+        val lb = LinearLayout.LayoutParams(0, WRAP, 1f)
+        lb.marginEnd = px(6)
+        styleButtons.addView(newStyle, lb)
+        styleButtons.addView(delStyle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val lsb = LinearLayout.LayoutParams(MATCH, WRAP)
+        lsb.topMargin = px(10)
+        styleCard.addView(styleButtons, lsb)
+
         val look = card(c0, R.string.s_appearance, R.drawable.ic_nav_widget)
         caption(look, R.string.s_theme)
         val themeCh = choice(look, listOf(getString(R.string.theme_dark), getString(R.string.theme_light)), cfg.theme)
-        val dynamicSw = switchRow(look, R.string.s_dynamic, cfg.dynamic)
-        caption(look, R.string.s_accent)
-        val accentCh = choice(look, List(Accents.colors.size) { "●" }, cfg.accent, Accents.colors.toList())
         val alphaSl = slider(look, R.string.s_opacity, 10, 100, cfg.alpha, "%")
         val scaleSl = slider(look, R.string.s_textsize, 80, 140, cfg.scale, "%")
 
@@ -329,7 +525,7 @@ class SettingsActivity : AppCompatActivity() {
         val tfSec = BellSection(c1, R.string.s_bells_tf, bellMap[2].orEmpty())
         val satSec = BellSection(c1, R.string.s_bells_sat, bellMap[6].orEmpty())
 
-        // Page 2: schedule text
+        // Page 2: schedule text + import
         val (p2, c2) = page()
         val sched = card(c2, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
         caption(sched, R.string.s_schedule)
@@ -347,6 +543,11 @@ class SettingsActivity : AppCompatActivity() {
             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         schedTil.addView(schedEt)
         sched.addView(schedTil, LinearLayout.LayoutParams(MATCH, WRAP))
+        val importBtn = pill(R.string.s_import, false)
+        importBtn.setOnClickListener { showImportDialog(schedEt) }
+        val lpi = LinearLayout.LayoutParams(MATCH, WRAP)
+        lpi.topMargin = px(10)
+        sched.addView(importBtn, lpi)
 
         // Page 3: info
         val (p3, c3) = page()
@@ -404,6 +605,23 @@ class SettingsActivity : AppCompatActivity() {
         bottom.addView(navCard, navLp)
         root.addView(bottom)
 
+        // Palette tab on the right edge: jumps to the style card.
+        val tab = MaterialCardView(this)
+        tab.radius = px(20).toFloat()
+        tab.cardElevation = px(2).toFloat()
+        tab.setCardBackgroundColor(primaryContainer())
+        val tabIcon = ImageView(this)
+        tabIcon.setImageResource(R.drawable.ic_nav_palette)
+        tabIcon.setColorFilter(primary())
+        tabIcon.setPadding(px(10), px(10), px(10), px(10))
+        tab.addView(tabIcon, FrameLayout.LayoutParams(px(44), px(56)))
+        tab.setOnClickListener {
+            nav.selectedItemId = 1
+            p0.smoothScrollTo(0, 0)
+        }
+        val tabLp = FrameLayout.LayoutParams(px(44), px(56), Gravity.END or Gravity.CENTER_VERTICAL)
+        outer.addView(tab, tabLp)
+
         save.setOnClickListener {
             val bellsText = "# Mon\n${monSec.text()}\n# Tue-Fri\n${tfSec.text()}\n# Sat\n${satSec.text()}\n"
             try {
@@ -421,11 +639,10 @@ class SettingsActivity : AppCompatActivity() {
                     theme = themeCh.selected,
                     alpha = alphaSl.value.toInt(),
                     scale = scaleSl.value.toInt(),
-                    accent = accentCh.selected,
+                    style = selectedStyle,
                     teacher = teacherSw.isChecked,
                     times = timesSw.isChecked,
                     upcoming = upCh.selected,
-                    dynamic = dynamicSw.isChecked,
                     header = headerSw.isChecked,
                     countdown = cdSw.isChecked,
                 ),
@@ -437,6 +654,6 @@ class SettingsActivity : AppCompatActivity() {
             finish()
         }
 
-        setContentView(root)
+        setContentView(outer)
     }
 }
