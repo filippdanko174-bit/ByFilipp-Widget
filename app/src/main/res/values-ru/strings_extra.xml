@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="s_bells_start">Начало</string>
+    <string name="s_bells_end">Конец</string>
     <string name="s_appearance">Оформление</string>
     <string name="s_content">Содержимое</string>
     <string name="s_dynamic">Динамические цвета (из обоев)</string>
