@@ -7,7 +7,7 @@ class Palette(val bg: Int, val fg: Int, val fg2: Int, val accent: Int)
 /**
  * A widget look. [light] == null means Material You (colors come from the wallpaper on Android 12+).
  * [radius]: 0 small, 1 medium, 2 large corners.
- * [art]: 0 none, 1 burst pattern, 2 dots pattern (drawn in the accent color on the widget).
+ * [art]: 0 none, 1 Claude Code crab, 2 dots pattern (drawn in the accent color on the widget).
  */
 class WidgetStyle(
     val id: String,
@@ -27,7 +27,7 @@ object Styles {
 
     val builtin: List<WidgetStyle> = listOf(
         WidgetStyle(MATERIAL, "Material You", null, null, 2),
-        // Warm cream / terracotta with a burst pattern, like the Claude app.
+        // Warm cream / terracotta with the Claude Code crab, like the Claude app.
         WidgetStyle(
             "claude", "Claude",
             p(0xFFFAF9F5, 0xFF141413, 0xFF5E5D59, 0xFFD97757),
@@ -50,7 +50,7 @@ object Styles {
             "sunset", "Sunset",
             p(0xFFFFF1E8, 0xFF3A1D12, 0xFF84594A, 0xFFF2682A),
             p(0xFF2A1812, 0xFFFFEDE3, 0xFFD1A592, 0xFFFF8A50),
-            2, art = 1,
+            2, art = 2,
         ),
         WidgetStyle(
             "mono", "Mono",
