@@ -127,6 +127,21 @@ class ScheduleWidget : AppWidgetProvider() {
             rv.setInt(R.id.bg, "setColorFilter", 0xFF000000.toInt() or bgRgb)
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha * 255 / 100)
 
+            // Picture layer: a pattern in the accent color, faded with the background opacity.
+            val artRes = when (style.art) {
+                1 -> R.drawable.art_burst
+                2 -> R.drawable.art_dots
+                else -> 0
+            }
+            if (artRes != 0) {
+                rv.setImageViewResource(R.id.art, artRes)
+                rv.setInt(R.id.art, "setColorFilter", accent)
+                rv.setInt(R.id.art, "setImageAlpha", 90 * cfg.alpha / 100)
+                rv.setViewVisibility(R.id.art, View.VISIBLE)
+            } else {
+                rv.setViewVisibility(R.id.art, View.GONE)
+            }
+
             fun text(viewId: Int, s: String, color: Int, baseSp: Float) {
                 rv.setTextViewText(viewId, s)
                 rv.setTextColor(viewId, color)
