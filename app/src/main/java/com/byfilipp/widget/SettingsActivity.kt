@@ -43,9 +43,9 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
 /**
- * Material 3 settings screen: edge-to-edge (no top strip), soft drop shapes in the background,
- * tonal cards, pill buttons and a floating bottom navigation. Opened when a widget is added or
- * tapped, and from the launcher. Launched without a widget id it edits the defaults (id 0).
+ * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
+ * floating bottom navigation. Bell times are edited as numbered rows with inline validation.
+ * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -64,21 +64,18 @@ class SettingsActivity : AppCompatActivity() {
     private fun themeColor(attr: Int, fallback: Int): Int = MaterialColors.getColor(this, attr, fallback)
 
     private fun primary() = themeColor(com.google.android.material.R.attr.colorPrimary, 0xFF6750A4.toInt())
-
     private fun container() =
         themeColor(com.google.android.material.R.attr.colorSurfaceContainer, 0xFFF3EDF7.toInt())
-
     private fun variant() =
         themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF49454F.toInt())
-
     private fun secondaryContainer() =
         themeColor(com.google.android.material.R.attr.colorSecondaryContainer, 0xFFE8DEF8.toInt())
-
     private fun onSecondaryContainer() =
         themeColor(com.google.android.material.R.attr.colorOnSecondaryContainer, 0xFF1D192B.toInt())
-
     private fun primaryContainer() =
         themeColor(com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF.toInt())
+    private fun errorColor() =
+        themeColor(com.google.android.material.R.attr.colorError, 0xFFB3261E.toInt())
 
     /** Big rounded tonal card with an icon + title, added to [parent]; returns the content column. */
     private fun card(parent: LinearLayout, titleRes: Int, iconRes: Int): LinearLayout {
@@ -123,6 +120,15 @@ class SettingsActivity : AppCompatActivity() {
         t.textSize = 14f
         t.setTextColor(variant())
         t.setPadding(0, px(12), 0, px(2))
+        parent.addView(t)
+    }
+
+    private fun hint(parent: LinearLayout, text: String) {
+        val t = TextView(this)
+        t.text = text
+        t.textSize = 13f
+        t.setTextColor(variant())
+        t.setPadding(0, px(4), 0, px(4))
         parent.addView(t)
     }
 
@@ -203,9 +209,9 @@ class SettingsActivity : AppCompatActivity() {
         return b
     }
 
-    private fun textField(hint: String, value: String, multiline: Boolean = false): TextInputLayout {
+    private fun textField(hintText: String, value: String, multiline: Boolean = false): TextInputLayout {
         val til = TextInputLayout(this)
-        til.hint = hint
+        til.hint = hintText
         val r = px(16).toFloat()
         til.setBoxCornerRadii(r, r, r, r)
         val et = TextInputEditText(til.context)
@@ -218,19 +224,6 @@ class SettingsActivity : AppCompatActivity() {
         } else {
             et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        til.addView(et)
-        return til
-    }
-
-    private fun timeField(value: String): TextInputLayout {
-        val til = TextInputLayout(this)
-        til.hint = getString(R.string.s_bells_hint)
-        val r = px(16).toFloat()
-        til.setBoxCornerRadii(r, r, r, r)
-        val et = TextInputEditText(til.context)
-        et.setText(value)
-        et.inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
-        et.textSize = 15f
         til.addView(et)
         return til
     }
@@ -333,11 +326,11 @@ class SettingsActivity : AppCompatActivity() {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(px(24), px(8), px(24), 0)
-        val hint = TextView(this)
-        hint.setText(R.string.s_import_hint)
-        hint.textSize = 14f
-        hint.setTextColor(variant())
-        col.addView(hint)
+        val hintView = TextView(this)
+        hintView.setText(R.string.s_import_hint)
+        hintView.textSize = 14f
+        hintView.setTextColor(variant())
+        col.addView(hintView)
 
         var pasted = ""
         val clip = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
@@ -368,13 +361,18 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Editable list of bell times (start/end) for one group of days. */
+    /**
+     * Numbered bell rows for one group of days. Each row: "Урок N", start, end, delete.
+     * Row validity is checked on save; the wrong row gets an error message under it.
+     */
     private inner class BellSection(parent: LinearLayout, titleRes: Int, initial: List<Slot>) {
         val rows = mutableListOf<Pair<TextInputLayout, TextInputLayout>>()
         private val box = LinearLayout(this@SettingsActivity)
+        private val labels = mutableListOf<TextView>()
 
         init {
             val c = card(parent, titleRes, R.drawable.ic_nav_bell)
+            hint(c, "Формат ЧЧ:ММ, например 08:30. Конец урока должен быть позже начала.")
             box.orientation = LinearLayout.VERTICAL
             c.addView(box)
             for (s in initial) addRow(hm(s.start), hm(s.end))
@@ -386,52 +384,98 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private fun renumber() {
-            for (i in 0 until box.childCount) {
-                ((box.getChildAt(i) as LinearLayout).getChildAt(0) as TextView).text = "${i + 1}"
-            }
+            labels.forEachIndexed { i, t -> t.text = "Урок ${i + 1}" }
         }
 
         fun addRow(start: String, end: String) {
-            val row = LinearLayout(this@SettingsActivity)
-            row.orientation = LinearLayout.HORIZONTAL
-            row.gravity = Gravity.CENTER_VERTICAL
-            row.setPadding(0, px(4), 0, px(4))
-            val n = TextView(this@SettingsActivity)
-            n.text = "${rows.size + 1}"
-            n.minWidth = px(26)
-            n.textSize = 15f
-            val s = timeField(start)
-            val e = timeField(end)
-            val lpf = LinearLayout.LayoutParams(0, WRAP, 1f)
-            lpf.marginEnd = px(6)
-            val lpe = LinearLayout.LayoutParams(0, WRAP, 1f)
+            val col = LinearLayout(this@SettingsActivity)
+            col.orientation = LinearLayout.VERTICAL
+            col.setPadding(0, px(4), 0, px(6))
+
+            val top = LinearLayout(this@SettingsActivity)
+            top.orientation = LinearLayout.HORIZONTAL
+            top.gravity = Gravity.CENTER_VERTICAL
+            val label = TextView(this@SettingsActivity)
+            label.textSize = 14f
+            label.typeface = Typeface.DEFAULT_BOLD
+            label.setTextColor(primary())
+            labels.add(label)
             val del = MaterialButton(this@SettingsActivity)
             del.text = "✕"
             del.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
             del.setTextColor(primary())
+            top.addView(label, LinearLayout.LayoutParams(0, WRAP, 1f))
+            top.addView(del)
+            col.addView(top)
+
+            val times = LinearLayout(this@SettingsActivity)
+            times.orientation = LinearLayout.HORIZONTAL
+            val s = textField(getString(R.string.s_bells_start), start)
+            val e = textField(getString(R.string.s_bells_end), end)
+            val lpf = LinearLayout.LayoutParams(0, WRAP, 1f)
+            lpf.marginEnd = px(6)
+            times.addView(s, lpf)
+            times.addView(e, LinearLayout.LayoutParams(0, WRAP, 1f))
+            col.addView(times)
+
             del.setOnClickListener {
                 rows.removeAll { it.first === s }
-                box.removeView(row)
+                labels.remove(label)
+                box.removeView(col)
                 renumber()
             }
-            row.addView(n)
-            row.addView(s, lpf)
-            row.addView(e, lpe)
-            row.addView(del)
-            box.addView(row)
+            box.addView(col)
             rows.add(s to e)
+            renumber()
         }
 
-        /** New row: starts 15 minutes after the last one ends, lasts 40 minutes. */
         private fun addNext() {
             val last = rows.lastOrNull()?.second?.let { fieldText(it) }.orEmpty()
             val lm = last.split(":").mapNotNull { it.trim().toIntOrNull() }
             val start = if (lm.size == 2) (lm[0] * 60 + lm[1] + 15) % (24 * 60) else 8 * 60
             addRow(hm(start), hm((start + 40) % (24 * 60)))
-            renumber()
         }
 
-        fun text(): String = rows.joinToString("\n") { (s, e) -> "${fieldText(s)}-${fieldText(e)}" }
+        /** Returns the bells as "HH:MM-HH:MM" lines, or an error naming the wrong lesson. */
+        fun collect(dayName: String): Pair<String?, String> {
+            val out = StringBuilder()
+            var prevEnd = -1
+            for ((i, pair) in rows.withIndex()) {
+                val sRaw = fieldText(pair.first)
+                val eRaw = fieldText(pair.second)
+                val s = parseHm(sRaw)
+                val e = parseHm(eRaw)
+                pair.first.error = null
+                pair.second.error = null
+                if (s == null) {
+                    pair.first.error = "ЧЧ:ММ"
+                    return null to "$dayName, урок ${i + 1}: неверное начало «$sRaw»"
+                }
+                if (e == null) {
+                    pair.second.error = "ЧЧ:ММ"
+                    return null to "$dayName, урок ${i + 1}: неверный конец «$eRaw»"
+                }
+                if (e <= s) {
+                    pair.second.error = "позже начала"
+                    return null to "$dayName, урок ${i + 1}: конец раньше или равен началу"
+                }
+                if (prevEnd > s) {
+                    pair.first.error = "пересекается"
+                    return null to "$dayName, урок ${i + 1}: начинается до конца предыдущего"
+                }
+                prevEnd = e
+                out.append(sRaw).append('-').append(eRaw).append('\n')
+            }
+            return out.toString(), ""
+        }
+
+        private fun parseHm(t: String): Int? {
+            val m = Regex("""(\d{1,2}):(\d{2})""").matchEntire(t) ?: return null
+            val h = m.groupValues[1].toInt()
+            val mi = m.groupValues[2].toInt()
+            if (h > 23 || mi > 59) return null
+            return h * 60 + mi
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -528,7 +572,7 @@ class SettingsActivity : AppCompatActivity() {
         // Page 2: schedule text + import
         val (p2, c2) = page()
         val sched = card(c2, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
-        caption(sched, R.string.s_schedule)
+        hint(sched, "Строка «# Mon», «# Tue», … задаёт день. Ниже — урок в формате «Предмет | Учитель».")
         val schedTil = TextInputLayout(this)
         val rr = px(20).toFloat()
         schedTil.setBoxCornerRadii(rr, rr, rr, rr)
@@ -623,11 +667,22 @@ class SettingsActivity : AppCompatActivity() {
         outer.addView(tab, tabLp)
 
         save.setOnClickListener {
-            val bellsText = "# Mon\n${monSec.text()}\n# Tue-Fri\n${tfSec.text()}\n# Sat\n${satSec.text()}\n"
+            // Validate every section; on the first error jump to the page and show the message.
+            val (mon, e1) = monSec.collect("Понедельник")
+            val (tf, e2) = tfSec.collect("Вторник–пятница")
+            val (sat, e3) = satSec.collect("Суббота")
+            val err = listOf(e1, e2, e3).firstOrNull { it.isNotEmpty() }
+            if (err != null) {
+                nav.selectedItemId = 2
+                Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val bellsText = "# Mon\n$mon# Tue-Fri\n$tf# Sat\n$sat"
             try {
                 Parse.schedule(schedEt.text.toString())
                 Parse.bellsMap(bellsText)
             } catch (e: IllegalArgumentException) {
+                nav.selectedItemId = 3
                 Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
