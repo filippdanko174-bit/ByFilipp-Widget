@@ -1,14 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="240dp"
-    android:height="180dp"
-    android:viewportWidth="240"
-    android:viewportHeight="180">
-    <!-- Claude-style starburst: eight tapered rays around a center (approximation of the logo). -->
+    android:height="144dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="614"
+    android:tint="#FFFFFFFF">
+    <!-- Claude Code pixel crab. Body is clockwise, eyes counter-clockwise so they are cut out. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M200,40 L203,70 L226,52 L210,76 L240,80 L210,84 L226,108 L203,90 L200,120 L197,90 L174,108 L190,84 L160,80 L190,76 L174,52 L197,70 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M40,120 L42,134 L54,124 L46,137 L60,140 L46,143 L54,156 L42,146 L40,160 L38,146 L26,156 L34,143 L20,140 L34,137 L26,124 L38,134 Z" />
+        android:pathData="M420,125 H595 V283 H420 Z
+            M380,165 H435 V200 H380 Z
+            M580,165 H635 V200 H580 Z
+            M420,200 H440 V283 H420 Z
+            M465,200 H487 V283 H465 Z
+            M532,200 H552 V283 H532 Z
+            M575,200 H595 V283 H575 Z
+            M443,143 V163 H463 V143 Z
+            M550,143 V163 H570 V143 Z" />
 </vector>
