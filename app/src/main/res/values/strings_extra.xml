@@ -14,4 +14,24 @@
     <string name="s_nav_info">Info</string>
     <string name="s_info_howto">Add the widget from the home screen widget list. Tap the widget to change its settings. Bell times and the schedule are shared by all widgets.</string>
     <string name="s_info_battery">If the widget does not switch lessons on time: set battery use of this app to No restrictions, turn on autostart (Xiaomi and HyperOS) and allow exact alarms.</string>
+    <string name="s_style">Widget style</string>
+    <string name="s_style_new">Create style</string>
+    <string name="s_style_del">Delete style</string>
+    <string name="s_style_name">Name</string>
+    <string name="s_style_bg">Background (#RRGGBB)</string>
+    <string name="s_style_text">Text (#RRGGBB)</string>
+    <string name="s_style_text2">Secondary text (#RRGGBB)</string>
+    <string name="s_style_accent">Accent (#RRGGBB)</string>
+    <string name="s_style_radius">Corner radius</string>
+    <string name="s_radius_s">Small</string>
+    <string name="s_radius_m">Medium</string>
+    <string name="s_radius_l">Large</string>
+    <string name="s_style_bad">Check the colors: use the #RRGGBB format</string>
+    <string name="s_style_builtin">Built-in styles cannot be deleted</string>
+    <string name="s_apply">Apply</string>
+    <string name="s_cancel">Cancel</string>
+    <string name="s_import">Import from diary</string>
+    <string name="s_import_title">Import schedule</string>
+    <string name="s_import_hint">Open the diary page, select and copy the schedule text, then paste it here.</string>
+    <string name="s_import_ok">Imported lessons: %1$d. Check the result before saving.</string>
 </resources>
