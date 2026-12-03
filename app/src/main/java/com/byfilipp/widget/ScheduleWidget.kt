@@ -56,12 +56,13 @@ class ScheduleWidget : AppWidgetProvider() {
             val store = Store(ctx)
             val sched = store.schedule()
             val bells = store.bells()
+            val styles = store.customStyles()
             val now = System.currentTimeMillis()
             var next = Long.MAX_VALUE
             for (id in ids) {
                 val cfg = store.loadCfg(id)
                 val m = Planner.build(ctx, now, cfg, sched, bells)
-                mgr.updateAppWidget(id, render(ctx, id, cfg, m, now))
+                mgr.updateAppWidget(id, render(ctx, id, cfg, m, now, styles))
                 next = minOf(next, m.refreshAt)
             }
             scheduleTick(ctx, next)
@@ -84,30 +85,45 @@ class ScheduleWidget : AppWidgetProvider() {
             }
         }
 
-        private fun render(ctx: Context, id: Int, cfg: WidgetCfg, m: Model, nowMs: Long): RemoteViews {
-            val rv = RemoteViews(ctx.packageName, R.layout.widget)
-            val dark = cfg.theme == 0
-            // Material You (Android 12+): background, text and accent from the wallpaper palette.
-            // Older versions, or with dynamic colors off, use fixed colors and the chosen accent.
-            val sys = cfg.dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            val bgRgb: Int
-            val fg: Int
-            val fg2: Int
-            val accent: Int
-            if (sys) {
-                bgRgb = ctx.getColor(
-                    if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50,
-                ) and 0xFFFFFF
-                fg = ctx.getColor(if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900)
-                fg2 = ctx.getColor(if (dark) android.R.color.system_neutral2_300 else android.R.color.system_neutral2_700)
-                accent = ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
-            } else {
-                bgRgb = if (dark) 0x1C1C1E else 0xFFFFFF
-                fg = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-                fg2 = if (dark) 0xFFB8B8BE.toInt() else 0xFF555560.toInt()
-                accent = Accents.colors[cfg.accent]
+        /** Colors as [background RGB, text, secondary text, accent]. */
+        private fun colors(ctx: Context, style: WidgetStyle, dark: Boolean): IntArray {
+            val pal = if (dark) (style.dark ?: style.light) else style.light
+            if (pal != null) return intArrayOf(pal.bg and 0xFFFFFF, pal.fg, pal.fg2, pal.accent)
+            // Material You: colors from the wallpaper palette on Android 12+.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                return intArrayOf(
+                    ctx.getColor(
+                        if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50,
+                    ) and 0xFFFFFF,
+                    ctx.getColor(if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900),
+                    ctx.getColor(if (dark) android.R.color.system_neutral2_300 else android.R.color.system_neutral2_700),
+                    ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600),
+                )
             }
+            return if (dark) {
+                intArrayOf(0x1C1C1E, 0xFFFFFFFF.toInt(), 0xFFB8B8BE.toInt(), 0xFF4C8DFF.toInt())
+            } else {
+                intArrayOf(0xFFFFFF, 0xFF111111.toInt(), 0xFF555560.toInt(), 0xFF4C8DFF.toInt())
+            }
+        }
 
+        private fun render(
+            ctx: Context, id: Int, cfg: WidgetCfg, m: Model, nowMs: Long, customStyles: List<WidgetStyle>,
+        ): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget)
+            val style = Styles.find(cfg.style, customStyles)
+            val c = colors(ctx, style, cfg.theme == 0)
+            val bgRgb = c[0]
+            val fg = c[1]
+            val fg2 = c[2]
+            val accent = c[3]
+
+            val bgRes = when (style.radius) {
+                0 -> R.drawable.widget_bg_s
+                1 -> R.drawable.widget_bg_m
+                else -> R.drawable.widget_bg
+            }
+            rv.setImageViewResource(R.id.bg, bgRes)
             rv.setInt(R.id.bg, "setColorFilter", 0xFF000000.toInt() or bgRgb)
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha * 255 / 100)
 
