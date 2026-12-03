@@ -14,4 +14,24 @@
     <string name="s_nav_info">Инфо</string>
     <string name="s_info_howto">Добавь виджет из списка виджетов на главном экране. Нажми на виджет, чтобы открыть его настройки. Звонки и расписание общие для всех виджетов.</string>
     <string name="s_info_battery">Если виджет не переключает уроки вовремя: в настройках батареи для этого приложения выбери «Без ограничений», включи автозапуск (Xiaomi и HyperOS) и разреши точные будильники.</string>
+    <string name="s_style">Стиль виджета</string>
+    <string name="s_style_new">Создать стиль</string>
+    <string name="s_style_del">Удалить стиль</string>
+    <string name="s_style_name">Название</string>
+    <string name="s_style_bg">Фон (#RRGGBB)</string>
+    <string name="s_style_text">Текст (#RRGGBB)</string>
+    <string name="s_style_text2">Вторичный текст (#RRGGBB)</string>
+    <string name="s_style_accent">Акцент (#RRGGBB)</string>
+    <string name="s_style_radius">Скругление углов</string>
+    <string name="s_radius_s">Малое</string>
+    <string name="s_radius_m">Среднее</string>
+    <string name="s_radius_l">Большое</string>
+    <string name="s_style_bad">Проверь цвета: нужен формат #RRGGBB</string>
+    <string name="s_style_builtin">Встроенные стили удалить нельзя</string>
+    <string name="s_apply">Применить</string>
+    <string name="s_cancel">Отмена</string>
+    <string name="s_import">Импорт из дневника</string>
+    <string name="s_import_title">Импорт расписания</string>
+    <string name="s_import_hint">Открой страницу дневника, выдели и скопируй текст расписания, затем вставь его сюда.</string>
+    <string name="s_import_ok">Импортировано уроков: %1$d. Проверь результат перед сохранением.</string>
 </resources>
