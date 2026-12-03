@@ -74,8 +74,6 @@ class SettingsActivity : AppCompatActivity() {
         themeColor(com.google.android.material.R.attr.colorOnSecondaryContainer, 0xFF1D192B.toInt())
     private fun primaryContainer() =
         themeColor(com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF.toInt())
-    private fun errorColor() =
-        themeColor(com.google.android.material.R.attr.colorError, 0xFFB3261E.toInt())
 
     /** Big rounded tonal card with an icon + title, added to [parent]; returns the content column. */
     private fun card(parent: LinearLayout, titleRes: Int, iconRes: Int): LinearLayout {
@@ -466,7 +464,7 @@ class SettingsActivity : AppCompatActivity() {
                 prevEnd = e
                 out.append(sRaw).append('-').append(eRaw).append('\n')
             }
-            return out.toString(), ""
+            return out.toString() to ""
         }
 
         private fun parseHm(t: String): Int? {
@@ -677,7 +675,7 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(this, err, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            val bellsText = "# Mon\n$mon# Tue-Fri\n$tf# Sat\n$sat"
+            val bellsText = "# Mon\n${mon.orEmpty()}# Tue-Fri\n${tf.orEmpty()}# Sat\n${sat.orEmpty()}"
             try {
                 Parse.schedule(schedEt.text.toString())
                 Parse.bellsMap(bellsText)
