@@ -6,81 +6,9 @@ data class Lesson(val subject: String, val teacher: String)
 data class Slot(val start: Int, val end: Int)
 
 object Defaults {
-    // Source: diary screenshot, week 30.11-06.12. Assumed to repeat weekly.
-    // Names were read off a small screenshot: verify spelling in the in-app editor.
-    const val SCHEDULE = """# Mon
-Курс ВУД: «Разговоры о важном» | Креуц Л. В.
-История | Шиян Е. К.
-Физическая культура | Хохряков А. Ю.
-Биология | Бикаева Н. Ю.
-Русский язык | Минибаева С. Д.
-Иностранный (английский) язык | Дюина Е. А.
-Алгебра | Амарова Е. Ю.
-# Tue
-Физика | Жукова Н. А.
-Информатика | Злобин А. И.
-Иностранный (английский) язык | Дюина Е. А.
-Геометрия | Амарова Е. Ю.
-Русский язык | Минибаева С. Д.
-Физическая культура | Хохряков А. Ю.
-Вероятность и статистика | Амарова Е. Ю.
-# Wed
-Изобразительное искусство | Майзик А. А.
-География | Чиж М. А.
-Русский язык | Минибаева С. Д.
-Информатика | Злобин А. И.
-Иностранный (английский) язык | Дюина Е. А.
-Алгебра | Амарова Е. Ю.
-Литература | Минибаева С. Д.
-# Thu
-Курс ВУД: «Россия – мои горизонты» | Креуц Л. В.
-Физическая культура (модуль "Спорт") | Хохряков А. Ю.
-Геометрия | Амарова Е. Ю.
-Литература | Минибаева С. Д.
-Русский язык | Минибаева С. Д.
-Физика | Жукова Н. А.
-История | Шиян Е. К.
-# Fri
-Труд (технология) | Пушкарев А. В.
-Труд (технология) | Пушкарев А. В.
-История | Шиян Е. К.
-Музыка | Волынкина О. В.
-География | Чиж М. А.
-Алгебра | Амарова Е. Ю.
-# Sat
-Курс ВУД: Мир визуально-пространственных искусств | Ускова С. Э.
-Курс ВУД: Профориентация. Профпробы. | Додюк К. Е.
-Курс ВУД: Трудные вопросы физики | Жукова Н. А.
-Избранные вопросы математики | Амарова Е. Ю.
-"""
-
-    // Bell times for 2026-2027, read off a photo of the school's bell schedule
-    // (Monday, Tuesday-Friday, Saturday are different). Verify against the original.
-    const val BELLS = """# Mon
-08:00-08:50
-09:00-09:40
-09:55-10:35
-10:50-11:30
-11:50-12:30
-12:50-13:30
-13:45-14:25
-14:35-15:15
-# Tue-Fri
-08:00-08:40
-08:55-09:35
-09:50-10:30
-10:45-11:25
-11:45-12:25
-12:45-13:25
-13:40-14:20
-14:30-15:10
-15:20-16:00
-# Sat
-08:00-08:40
-08:55-09:35
-09:50-10:30
-10:45-11:25
-"""
+    // Empty by default: the user fills the schedule and bell times in the settings.
+    const val SCHEDULE = ""
+    const val BELLS = ""
 }
 
 object Parse {
@@ -137,7 +65,7 @@ object Parse {
 
     /**
      * Bell times per day. Format: "# Mon" / "# Tue-Fri" / "# Sat" headers, then "HH:MM-HH:MM" per lesson.
-     * Other '#' lines are comments.
+     * Empty input gives an empty map (no bells yet). Other '#' lines are comments.
      */
     fun bellsMap(text: String): Map<Int, List<Slot>> {
         val out = mutableMapOf<Int, List<Slot>>()
@@ -146,8 +74,7 @@ object Parse {
 
         fun commit() {
             val cd = curDays
-            if (cd != null) {
-                require(cur.isNotEmpty()) { "No bell times for a day group" }
+            if (cd != null && cur.isNotEmpty()) {
                 for (d in cd) out[d] = cur.toList()
             }
         }
@@ -168,7 +95,6 @@ object Parse {
             cur.add(slot(line, i, cur))
         }
         commit()
-        require(out.isNotEmpty()) { "No bell times" }
         return out
     }
 }
