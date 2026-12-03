@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="s_add_row">Add lesson row</string>
+    <string name="s_del_row">Remove last row</string>
     <string name="s_bells_start">Start</string>
     <string name="s_bells_end">End</string>
     <string name="s_appearance">Appearance</string>
