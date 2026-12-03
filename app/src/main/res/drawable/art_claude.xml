@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="180dp"
+    android:viewportWidth="240"
+    android:viewportHeight="180">
+    <!-- Claude-style starburst: rounded spokes of different lengths around one center -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="13"
+        android:strokeLineCap="round"
+        android:pathData="M200,70 L200,110 M185.9,79.3 L213.4,101.9 M179,100 L221,96 M172,82 L214,100 M172.8,111.7 L213,94 M175.6,107 L206.4,135 M180,62 L224,40" />
+</vector>
