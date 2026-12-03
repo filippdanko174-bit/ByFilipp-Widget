@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
@@ -17,6 +18,12 @@ class ScheduleWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         refresh(context, mgr, ids)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, mgr: AppWidgetManager, appWidgetId: Int, newOptions: Bundle,
+    ) {
+        refresh(context, mgr, intArrayOf(appWidgetId))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -62,7 +69,7 @@ class ScheduleWidget : AppWidgetProvider() {
             for (id in ids) {
                 val cfg = store.loadCfg(id)
                 val m = Planner.build(ctx, now, cfg, sched, bells)
-                mgr.updateAppWidget(id, render(ctx, id, cfg, m, now, styles))
+                mgr.updateAppWidget(id, render(ctx, mgr, id, cfg, m, now, styles))
                 next = minOf(next, m.refreshAt)
             }
             scheduleTick(ctx, next)
@@ -108,7 +115,8 @@ class ScheduleWidget : AppWidgetProvider() {
         }
 
         private fun render(
-            ctx: Context, id: Int, cfg: WidgetCfg, m: Model, nowMs: Long, customStyles: List<WidgetStyle>,
+            ctx: Context, mgr: AppWidgetManager, id: Int, cfg: WidgetCfg, m: Model, nowMs: Long,
+            customStyles: List<WidgetStyle>,
         ): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget)
             val style = Styles.find(cfg.style, customStyles)
@@ -117,6 +125,18 @@ class ScheduleWidget : AppWidgetProvider() {
             val fg = c[1]
             val fg2 = c[2]
             val accent = c[3]
+
+            // Size: cells from the widget's dp size. 2x2 and smaller show only the essentials.
+            val opts = mgr.getAppWidgetOptions(id)
+            val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 250)
+            val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
+            val small = wDp < 200 || hDp < 200
+            val density = ctx.resources.displayMetrics.density
+            val pad = ((if (small) 10 else 18) * density).toInt()
+            rv.setViewPadding(R.id.inner, pad, pad, pad, pad)
+            // Lines under the title: about 110dp for the title block, 18dp per lesson row.
+            val rowsFit = if (small) 0 else ((hDp - 110) / 18).coerceAtLeast(0)
+            val showRows = minOf(cfg.upcoming, rowsFit)
 
             val bgRes = when (style.radius) {
                 0 -> R.drawable.widget_bg_s
@@ -148,19 +168,19 @@ class ScheduleWidget : AppWidgetProvider() {
                 rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_SP, baseSp * cfg.scale / 100f)
             }
 
-            text(R.id.header, m.header, fg2, 12f)
+            text(R.id.header, m.header, fg2, if (small) 10f else 12f)
             text(R.id.gear, "⚙", fg2, 14f)
             rv.setViewVisibility(R.id.headRow, if (cfg.header) View.VISIBLE else View.GONE)
-            text(R.id.label, m.label.uppercase(), accent, 12f)
-            text(R.id.title, m.title, fg, 22f)
+            text(R.id.label, m.label.uppercase(), accent, if (small) 10f else 12f)
+            text(R.id.title, m.title, fg, if (small) 16f else 22f)
             text(R.id.sub, m.sub, fg2, 13f)
-            rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty()) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || small) View.GONE else View.VISIBLE)
 
             if (m.cdEnd != null && cfg.countdown) {
                 rv.setViewVisibility(R.id.cdRow, View.VISIBLE)
-                text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, 13f)
+                text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, if (small) 11f else 13f)
                 rv.setTextColor(R.id.cd, accent)
-                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, 13f * cfg.scale / 100f)
+                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, (if (small) 11f else 13f) * cfg.scale / 100f)
                 rv.setChronometerCountDown(R.id.cd, true)
                 rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (m.cdEnd - nowMs), null, true)
             } else {
@@ -169,7 +189,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
             val rowIds = intArrayOf(R.id.r1, R.id.r2, R.id.r3, R.id.r4, R.id.r5)
             for (i in rowIds.indices) {
-                if (i < m.rows.size) {
+                if (i < m.rows.size && i < showRows) {
                     rv.setViewVisibility(rowIds[i], View.VISIBLE)
                     text(rowIds[i], m.rows[i], fg, 13f)
                 } else {
