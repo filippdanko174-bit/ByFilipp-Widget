@@ -6,21 +6,13 @@ data class WidgetCfg(
     val theme: Int = 0,          // 0 dark, 1 light
     val alpha: Int = 85,         // background opacity, percent
     val scale: Int = 100,        // text size, percent
-    val accent: Int = 0,         // index into Accents.colors (used when dynamic colors are off)
+    val style: String = Styles.MATERIAL,
     val teacher: Boolean = true,
     val times: Boolean = true,
     val upcoming: Int = 3,       // 0..5
-    val dynamic: Boolean = true, // Material You colors from the wallpaper (Android 12+)
     val header: Boolean = true,  // date row with the gear
     val countdown: Boolean = true,
 )
-
-object Accents {
-    val colors = intArrayOf(
-        0xFF4C8DFF.toInt(), 0xFF34C759.toInt(), 0xFFFF9F0A.toInt(),
-        0xFFFF4D8D.toInt(), 0xFFAF7BFF.toInt(), 0xFFFF453A.toInt(),
-    )
-}
 
 class Store(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("cfg", Context.MODE_PRIVATE)
@@ -29,7 +21,7 @@ class Store(ctx: Context) {
         get() = sp.getString("schedule", Defaults.SCHEDULE) ?: Defaults.SCHEDULE
         set(v) { sp.edit().putString("schedule", v).apply() }
 
-    // New key: bell times are now per day group (Mon / Tue-Fri / Sat).
+    // Bell times per day group (Mon / Tue-Fri / Sat).
     var bellsText: String
         get() = sp.getString("bells2", Defaults.BELLS) ?: Defaults.BELLS
         set(v) { sp.edit().putString("bells2", v).apply() }
@@ -40,6 +32,13 @@ class Store(ctx: Context) {
     fun bells(): Map<Int, List<Slot>> =
         runCatching { Parse.bellsMap(bellsText) }.getOrElse { Parse.bellsMap(Defaults.BELLS) }
 
+    fun customStyles(): List<WidgetStyle> =
+        (sp.getString("styles", "") ?: "").lines().mapNotNull { Styles.decode(it) }
+
+    fun saveCustomStyles(list: List<WidgetStyle>) {
+        sp.edit().putString("styles", list.joinToString("\n") { Styles.encode(it) }).apply()
+    }
+
     /** Per-widget settings; falls back to the defaults saved under id 0, then to built-ins. */
     fun loadCfg(id: Int): WidgetCfg {
         val p = if (sp.contains("w${id}_alpha")) "w$id" else "w0"
@@ -48,11 +47,10 @@ class Store(ctx: Context) {
             theme = sp.getInt("${p}_theme", d.theme),
             alpha = sp.getInt("${p}_alpha", d.alpha),
             scale = sp.getInt("${p}_scale", d.scale),
-            accent = sp.getInt("${p}_accent", d.accent).coerceIn(0, Accents.colors.size - 1),
+            style = sp.getString("${p}_style", d.style) ?: d.style,
             teacher = sp.getBoolean("${p}_teacher", d.teacher),
             times = sp.getBoolean("${p}_times", d.times),
             upcoming = sp.getInt("${p}_upcoming", d.upcoming).coerceIn(0, 5),
-            dynamic = sp.getBoolean("${p}_dynamic", d.dynamic),
             header = sp.getBoolean("${p}_header", d.header),
             countdown = sp.getBoolean("${p}_countdown", d.countdown),
         )
@@ -64,11 +62,10 @@ class Store(ctx: Context) {
             .putInt("${p}_theme", c.theme)
             .putInt("${p}_alpha", c.alpha)
             .putInt("${p}_scale", c.scale)
-            .putInt("${p}_accent", c.accent)
+            .putString("${p}_style", c.style)
             .putBoolean("${p}_teacher", c.teacher)
             .putBoolean("${p}_times", c.times)
             .putInt("${p}_upcoming", c.upcoming)
-            .putBoolean("${p}_dynamic", c.dynamic)
             .putBoolean("${p}_header", c.header)
             .putBoolean("${p}_countdown", c.countdown)
             .apply()
@@ -78,8 +75,7 @@ class Store(ctx: Context) {
         val e = sp.edit()
         for (id in ids) {
             for (k in listOf(
-                "theme", "alpha", "scale", "accent", "teacher", "times", "upcoming",
-                "dynamic", "header", "countdown",
+                "theme", "alpha", "scale", "style", "teacher", "times", "upcoming", "header", "countdown",
             )) {
                 e.remove("w${id}_$k")
             }
