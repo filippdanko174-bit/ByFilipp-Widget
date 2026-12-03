@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="s_bells_start">Start</string>
+    <string name="s_bells_end">End</string>
     <string name="s_appearance">Appearance</string>
     <string name="s_content">Content</string>
     <string name="s_dynamic">Dynamic colors (from wallpaper)</string>
