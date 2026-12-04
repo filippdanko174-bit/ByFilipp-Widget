@@ -4,12 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- themed (monochrome) icon: card outline + lines -->
-    <path
-        android:strokeColor="#FF000000"
-        android:strokeWidth="3"
-        android:pathData="M38,30h32a8,8 0 0 1 8,8v32a8,8 0 0 1 -8,8h-32a8,8 0 0 1 -8,-8v-32a8,8 0 0 1 8,-8z" />
+    <!-- Themed icon (Android 13+): the same shapes in one color. -->
     <path
         android:fillColor="#FF000000"
-        android:pathData="M38,42h14v5h-14z M38,52h32v4h-32z M38,60h26v4h-26z" />
+        android:pathData="M40,28 H68 A10,10 0 0 1 78,38 V70 A10,10 0 0 1 68,80 H40 A10,10 0 0 1 30,70 V38 A10,10 0 0 1 40,28 Z M54,36 A18,18 0 1 0 54.01,36 Z" />
 </vector>
