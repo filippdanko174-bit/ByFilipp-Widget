@@ -82,14 +82,26 @@ class ScheduleWidget : AppWidgetProvider() {
         )
 
         /**
-         * The next lesson change is an alarm clock: the system does not postpone it in doze or
-         * battery saving, so the countdown is refreshed at the bell instead of running past zero.
+         * Next lesson change. Uses an alarm clock when the system allows it; otherwise (no exact
+         * alarm permission on this device) a plain alarm. Never throws, so saving settings cannot crash.
          */
         private fun scheduleTick(ctx: Context, at: Long) {
             val am = ctx.getSystemService(AlarmManager::class.java)
             val whenMs = at + 500
             val pi = tickIntent(ctx)
-            am.setAlarmClock(AlarmManager.AlarmClockInfo(whenMs, pi), pi)
+            try {
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(whenMs, pi), pi)
+            } catch (e: SecurityException) {
+                try {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
+                    } else {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
+                    }
+                } catch (e2: SecurityException) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
+                }
+            }
         }
 
         /** Colors as [background RGB, text, secondary text, accent]. */
@@ -120,7 +132,8 @@ class ScheduleWidget : AppWidgetProvider() {
         ): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget)
             val style = Styles.find(cfg.style, customStyles)
-            val c = colors(ctx, style, cfg.theme == 0)
+            val dark = cfg.theme == 0
+            val c = colors(ctx, style, dark)
             val bgRgb = c[0]
             val fg = c[1]
             val fg2 = c[2]
@@ -143,13 +156,22 @@ class ScheduleWidget : AppWidgetProvider() {
             // Very short widgets drop the date row to keep the lessons visible.
             val showHeader = cfg.header && !(small && hDp < 130)
 
-            val bgRes = when (style.radius) {
-                0 -> R.drawable.widget_bg_s
-                1 -> R.drawable.widget_bg_m
-                else -> R.drawable.widget_bg
+            // Light theme with a gradient style: vector gradient background (no color filter on top).
+            val gradRes = if (!dark) when (style.id) {
+                "claude" -> R.drawable.grad_claude
+                else -> 0
+            } else 0
+            if (gradRes != 0) {
+                rv.setImageViewResource(R.id.bg, gradRes)
+            } else {
+                val bgRes = when (style.radius) {
+                    0 -> R.drawable.widget_bg_s
+                    1 -> R.drawable.widget_bg_m
+                    else -> R.drawable.widget_bg
+                }
+                rv.setImageViewResource(R.id.bg, bgRes)
+                rv.setInt(R.id.bg, "setColorFilter", 0xFF000000.toInt() or bgRgb)
             }
-            rv.setImageViewResource(R.id.bg, bgRes)
-            rv.setInt(R.id.bg, "setColorFilter", 0xFF000000.toInt() or bgRgb)
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha * 255 / 100)
 
             // Picture layer: a pattern in the accent color, faded with the background opacity.
