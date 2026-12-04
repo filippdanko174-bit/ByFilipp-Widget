@@ -4,6 +4,7 @@
     <string name="lbl_now">Now · %1$d/%2$d</string>
     <string name="lbl_next">Next · %1$d/%2$d</string>
     <string name="lbl_break">Break · %1$d/%2$d</string>
+    <string name="lbl_done_next">End of lessons · %1$s</string>
     <string name="lbl_tomorrow">Tomorrow</string>
     <string name="lbl_none">No lessons</string>
     <string name="cd_ends">ends in</string>
