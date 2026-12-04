@@ -6,9 +6,36 @@ data class Lesson(val subject: String, val teacher: String)
 data class Slot(val start: Int, val end: Int)
 
 object Defaults {
-    // Empty by default: the user fills the schedule and bell times in the settings.
+    // Schedule is empty: the user imports or types lessons in the settings.
     const val SCHEDULE = ""
-    const val BELLS = ""
+
+    // Bell times from the school's bell schedule 2026-2027 (photo).
+    // Monday 8 lessons, Tuesday-Friday 9, Saturday (развития / дистанционное) 4.
+    const val BELLS = """# Mon
+08:00-08:50
+09:00-09:40
+09:55-10:35
+10:50-11:30
+11:50-12:30
+12:50-13:30
+13:45-14:25
+14:35-15:15
+# Tue-Fri
+08:00-08:40
+08:55-09:35
+09:50-10:30
+10:45-11:25
+11:45-12:25
+12:45-13:25
+13:40-14:20
+14:30-15:10
+15:20-16:00
+# Sat
+08:00-08:40
+08:55-09:35
+09:50-10:30
+10:45-11:25
+"""
 }
 
 object Parse {
