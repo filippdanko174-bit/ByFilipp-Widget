@@ -1,10 +1,40 @@
-# ByFilipp-Widget
+# ByFilipp Widget
 
-Android home-screen widget for the school timetable: shows the current lesson with a live
-countdown, the next lessons, and switches to the next school day after classes.
+Виджет школьного расписания для Android: показывает текущий урок с обратным отсчётом,
+следующие уроки и переключается на следующий учебный день.
 
-- Settings per widget: theme, accent, background opacity, text size, teacher/time visibility, number of upcoming lessons.
-- Schedule and bell times are editable in the app (tap the widget or open the app).
-- Build: push to `main` and download the APK from the Actions run (`Build APK`), or run `gradle assembleDebug` locally (JDK 17, Android SDK 34).
+## Возможности
 
-Bell times shipped in the code are placeholders: set the real ones in the app.
+- **Виджет** в размерах от 2×2 и больше. В маленьком размере остаётся только текущий урок и отсчёт.
+- **Стили:** Material You (цвета из обоев на Android 12+), Claude, Ocean, Forest, Sunset, Mono.
+  Свои стили создаются в настройках: фон, текст, акцент (#RRGGBB) и скругление.
+- **Оформление:** светлая или тёмная тема, прозрачность фона, размер текста, дата сверху,
+  обратный отсчёт, сколько следующих уроков показывать.
+- **Расписание:** отдельная карточка на каждый день недели, уроки в формате `Предмет | Учитель`.
+- **Звонки:** отдельно для понедельника, вторника–пятницы и субботы. Проверяются формат, порядок и пересечения.
+- **Импорт** из текста страницы дневника.
+
+## Установка
+
+1. Скачай `app-debug.apk` из последнего релиза или из вкладки Actions (Build APK → Artifacts).
+2. Разреши установку из неизвестных источников и установи APK.
+3. Добавь виджет с главного экрана и открой настройки, нажав на виджет.
+4. Заполни звонки и расписание, нажми **Сохранить**.
+
+На Xiaomi и HyperOS для точного обновления в срок: батарея приложения «Без ограничений», автозапуск включён,
+разрешены точные будильники.
+
+## Сборка
+
+Из репозитория: `gradle assembleDebug` (JDK 17, Android SDK 34).
+Или пуш в `main`: workflow `Build APK` соберёт APK. Тег `v*` запустит `Release APK` и прикрепит APK к релизу.
+
+## Структура
+
+- `Data.kt` — модели и разбор расписания и звонков.
+- `Planner.kt` — выбор текущего и следующего урока.
+- `ScheduleWidget.kt` — отрисовка виджета.
+- `SettingsActivity.kt` — экран настроек.
+- `Styles.kt`, `BlobView.kt`, `Importer.kt` — стили, фон и импорт.
+
+Звонки и расписание по умолчанию пустые: введи свои в настройках.
