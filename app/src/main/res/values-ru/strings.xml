@@ -3,6 +3,7 @@
     <string name="app_name">ByFilipp Widget</string>
     <string name="lbl_now">Сейчас · %1$d/%2$d</string>
     <string name="lbl_next">Дальше · %1$d/%2$d</string>
+    <string name="lbl_break">Перемена · %1$d/%2$d</string>
     <string name="lbl_tomorrow">Завтра</string>
     <string name="lbl_none">Уроков нет</string>
     <string name="cd_ends">до конца</string>
@@ -30,7 +31,4 @@
         <item>Фиолетовый</item>
         <item>Красный</item>
     </string-array>
-    <string name="s_add_lesson">Добавить урок</string>
-    <string name="s_del">Удалить</string>
-    <string name="s_bells_hint">HH:MM</string>
 </resources>
