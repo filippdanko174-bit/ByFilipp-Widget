@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Every CI build gets a higher versionCode (the Actions run number), so a new APK is installed
+// as an update over the previous one instead of asking to uninstall first.
+val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.byfilipp.widget"
     compileSdk = 34
@@ -11,8 +15,8 @@ android {
         applicationId = "com.byfilipp.widget"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = runNumber
+        versionName = "1.0.$runNumber"
     }
 
     buildTypes {
