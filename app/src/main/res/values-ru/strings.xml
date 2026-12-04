@@ -4,6 +4,7 @@
     <string name="lbl_now">Сейчас · %1$d/%2$d</string>
     <string name="lbl_next">Дальше · %1$d/%2$d</string>
     <string name="lbl_break">Перемена · %1$d/%2$d</string>
+    <string name="lbl_done_next">Уроки окончены · %1$s</string>
     <string name="lbl_tomorrow">Завтра</string>
     <string name="lbl_none">Уроков нет</string>
     <string name="cd_ends">до конца</string>
