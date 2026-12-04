@@ -90,8 +90,11 @@ object Planner {
             }
             BEFORE, BREAK -> {
                 val start = at(today, bells[idx].start)
+                // Between two lessons it is a break ("Перемена"); before the first lesson it is "Next".
+                val label = if (state == BREAK) ctx.getString(R.string.lbl_break, idx + 1, n)
+                else ctx.getString(R.string.lbl_next, idx + 1, n)
                 return Model(
-                    header, ctx.getString(R.string.lbl_next, idx + 1, n), ls[idx].subject,
+                    header, label, ls[idx].subject,
                     sub(ls[idx], bells[idx]), ctx.getString(R.string.cd_starts), start,
                     rows(ls, bells, idx + 1, n), minOf(start, midnight),
                 )
