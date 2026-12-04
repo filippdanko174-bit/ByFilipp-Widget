@@ -81,15 +81,15 @@ class ScheduleWidget : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        /**
+         * The next lesson change is an alarm clock: the system does not postpone it in doze or
+         * battery saving, so the countdown is refreshed at the bell instead of running past zero.
+         */
         private fun scheduleTick(ctx: Context, at: Long) {
             val am = ctx.getSystemService(AlarmManager::class.java)
             val whenMs = at + 500
             val pi = tickIntent(ctx)
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
-            }
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(whenMs, pi), pi)
         }
 
         /** Colors as [background RGB, text, secondary text, accent]. */
@@ -182,14 +182,16 @@ class ScheduleWidget : AppWidgetProvider() {
             // The time and teacher line only fits in larger widgets.
             rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || small) View.GONE else View.VISIBLE)
 
-            if (m.cdEnd != null && cfg.countdown) {
+            // Countdown: only while the end is in the future, so it never goes below zero.
+            val cdEnd = m.cdEnd
+            if (cdEnd != null && cdEnd > nowMs && cfg.countdown) {
                 rv.setViewVisibility(R.id.cdRow, View.VISIBLE)
                 val cdSp = if (small) 11f else 13f
                 text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, cdSp)
                 rv.setTextColor(R.id.cd, accent)
                 rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, cdSp * cfg.scale / 100f)
                 rv.setChronometerCountDown(R.id.cd, true)
-                rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (m.cdEnd - nowMs), null, true)
+                rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (cdEnd - nowMs), null, true)
             } else {
                 rv.setViewVisibility(R.id.cdRow, View.GONE)
             }
