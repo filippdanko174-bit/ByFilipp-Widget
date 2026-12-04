@@ -101,15 +101,18 @@ object Planner {
             }
         }
 
-        // DONE: today has no (more) lessons, show the next school day.
+        // DONE: today's lessons are over (or there were none); show the next school day.
+        val todayHadLessons = n > 0
         for (k in 1..7) {
             val d = today.plusDays(k.toLong())
             val l2 = sched[d.dayOfWeek.value].orEmpty()
             val b2 = bellsByDay[d.dayOfWeek.value].orEmpty()
             val n2 = minOf(l2.size, b2.size)
             if (n2 > 0) {
-                val label = if (k == 1) ctx.getString(R.string.lbl_tomorrow)
+                val dayName = if (k == 1) ctx.getString(R.string.lbl_tomorrow)
                 else d.dayOfWeek.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase(loc) }
+                // Lessons finished today: say so, and name the next day.
+                val label = if (todayHadLessons) ctx.getString(R.string.lbl_done_next, dayName) else dayName
                 return Model(header, label, l2[0].subject, sub(l2[0], b2[0]), null, null, rows(l2, b2, 1, n2), midnight)
             }
         }
