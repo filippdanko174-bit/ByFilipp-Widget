@@ -32,6 +32,9 @@ object Planner {
         sched: Map<Int, List<Lesson>>,
         bellsByDay: Map<Int, List<Slot>>,
     ): Model {
+        // Keep the "lesson in 5 minutes" alarm pointing at the next lesson.
+        Notify.schedule(ctx, sched, bellsByDay, nowMs)
+
         val zone = ZoneId.systemDefault()
         val loc = Locale.getDefault()
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
