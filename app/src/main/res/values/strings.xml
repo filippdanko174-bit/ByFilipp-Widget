@@ -3,6 +3,7 @@
     <string name="app_name">ByFilipp Widget</string>
     <string name="lbl_now">Now · %1$d/%2$d</string>
     <string name="lbl_next">Next · %1$d/%2$d</string>
+    <string name="lbl_break">Break · %1$d/%2$d</string>
     <string name="lbl_tomorrow">Tomorrow</string>
     <string name="lbl_none">No lessons</string>
     <string name="cd_ends">ends in</string>
@@ -19,12 +20,9 @@
     <string name="s_upcoming">Upcoming lessons shown</string>
     <string name="s_data">Data (shared by all widgets)</string>
     <string name="s_schedule">Schedule: "# Day" header, then "Subject | Teacher" per lesson</string>
-    <string name="s_bells">Lesson times: one row per lesson</string>
+    <string name="s_bells">Bell times: HH:MM-HH:MM per lesson, in order</string>
     <string name="s_exact">Allow exact alarms (on-time updates)</string>
     <string name="s_save">Save</string>
-    <string name="s_add_lesson">Add lesson</string>
-    <string name="s_del">Delete</string>
-    <string name="s_bells_hint">HH:MM</string>
     <string-array name="accent_names">
         <item>Blue</item>
         <item>Green</item>
