@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="s_add_lesson">Добавить урок</string>
     <string name="s_add_row">Добавить строку урока</string>
     <string name="s_del_row">Удалить последнюю строку</string>
     <string name="s_bells_start">Начало</string>
