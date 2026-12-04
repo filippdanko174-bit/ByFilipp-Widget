@@ -126,17 +126,22 @@ class ScheduleWidget : AppWidgetProvider() {
             val fg2 = c[2]
             val accent = c[3]
 
-            // Size: cells from the widget's dp size. 2x2 and smaller show only the essentials.
+            // Size from the widget's dp size. Small widgets get smaller text and padding,
+            // but still show as many next lessons as fit in the height.
             val opts = mgr.getAppWidgetOptions(id)
             val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 250)
             val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
             val small = wDp < 200 || hDp < 200
             val density = ctx.resources.displayMetrics.density
-            val pad = ((if (small) 10 else 18) * density).toInt()
+            val pad = ((if (small) 8 else 18) * density).toInt()
             rv.setViewPadding(R.id.inner, pad, pad, pad, pad)
-            // Lines under the title: about 110dp for the title block, 18dp per lesson row.
-            val rowsFit = if (small) 0 else ((hDp - 110) / 18).coerceAtLeast(0)
+
+            // Height left for lesson rows: title block ~70dp when small, ~110dp otherwise; a row ~17dp.
+            val titleBlock = if (small) 70 else 110
+            val rowsFit = ((hDp - titleBlock) / 17).coerceAtLeast(0)
             val showRows = minOf(cfg.upcoming, rowsFit)
+            // Very short widgets drop the date row to keep the lessons visible.
+            val showHeader = cfg.header && !(small && hDp < 130)
 
             val bgRes = when (style.radius) {
                 0 -> R.drawable.widget_bg_s
@@ -169,18 +174,20 @@ class ScheduleWidget : AppWidgetProvider() {
             }
 
             text(R.id.header, m.header, fg2, if (small) 10f else 12f)
-            text(R.id.gear, "⚙", fg2, 14f)
-            rv.setViewVisibility(R.id.headRow, if (cfg.header) View.VISIBLE else View.GONE)
+            text(R.id.gear, "⚙", fg2, if (small) 11f else 14f)
+            rv.setViewVisibility(R.id.headRow, if (showHeader) View.VISIBLE else View.GONE)
             text(R.id.label, m.label.uppercase(), accent, if (small) 10f else 12f)
             text(R.id.title, m.title, fg, if (small) 16f else 22f)
             text(R.id.sub, m.sub, fg2, 13f)
+            // The time and teacher line only fits in larger widgets.
             rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || small) View.GONE else View.VISIBLE)
 
             if (m.cdEnd != null && cfg.countdown) {
                 rv.setViewVisibility(R.id.cdRow, View.VISIBLE)
-                text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, if (small) 11f else 13f)
+                val cdSp = if (small) 11f else 13f
+                text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, cdSp)
                 rv.setTextColor(R.id.cd, accent)
-                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, (if (small) 11f else 13f) * cfg.scale / 100f)
+                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, cdSp * cfg.scale / 100f)
                 rv.setChronometerCountDown(R.id.cd, true)
                 rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (m.cdEnd - nowMs), null, true)
             } else {
@@ -191,7 +198,7 @@ class ScheduleWidget : AppWidgetProvider() {
             for (i in rowIds.indices) {
                 if (i < m.rows.size && i < showRows) {
                     rv.setViewVisibility(rowIds[i], View.VISIBLE)
-                    text(rowIds[i], m.rows[i], fg, 13f)
+                    text(rowIds[i], m.rows[i], fg, if (small) 12f else 13f)
                 } else {
                     rv.setViewVisibility(rowIds[i], View.GONE)
                 }
