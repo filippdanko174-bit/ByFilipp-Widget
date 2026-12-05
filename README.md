@@ -42,18 +42,9 @@ gradle assembleDebug
 В GitHub Actions:
 
 - **Build APK** запускается при каждом пуше в `main` (или вручную через Run workflow). Собранный APK лежит в Artifacts.
-- **Release APK** запускается при создании тега вида `v1.0.0` и прикрепляет APK к релизу.
+- **Release APK** запускается при создании тега `v*` и прикрепляет APK к релизу.
 
 Для подписи нужны секреты репозитория: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Файл ключа в репозиторий не кладётся.
-
-## Выпуск релиза
-
-1. Открой [Releases → Draft a new release](../../releases/new).
-2. В поле **Choose a tag** введи, например, `v1.0.1`, выбери **Create new tag on publish**, ветка `main`.
-3. Заголовок и описание.
-4. **Publish release**.
-
-Через несколько минут workflow **Release APK** прикрепит к релизу файл `ByFilipp-Widget-v1.0.1.apk`.
 
 ## Структура
 
