@@ -40,3 +40,5 @@
 - `ScheduleWidget.kt` — отрисовка виджета.
 - `SettingsActivity.kt` — экран настроек.
 - `Styles.kt`, `BlobView.kt`, `Importer.kt` — стили, фон и импорт.
+
+Статус последней сборки смотри во вкладке Actions.
