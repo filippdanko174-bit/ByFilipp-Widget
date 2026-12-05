@@ -7,6 +7,10 @@ plugins {
 // as an update over the previous one instead of asking to uninstall first.
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
+// Permanent signing key, provided by CI through environment variables (GitHub Secrets).
+// Without them (local builds) the standard debug key is used.
+val ksPath: String? = System.getenv("KEYSTORE_PATH")
+
 android {
     namespace = "com.byfilipp.widget"
     compileSdk = 34
@@ -19,7 +23,21 @@ android {
         versionName = "1.0.$runNumber"
     }
 
+    signingConfigs {
+        create("ci") {
+            if (ksPath != null) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (ksPath != null) signingConfig = signingConfigs.getByName("ci")
+        }
         release { isMinifyEnabled = false }
     }
     compileOptions {
