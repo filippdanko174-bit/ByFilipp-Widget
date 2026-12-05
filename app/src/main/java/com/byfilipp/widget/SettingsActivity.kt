@@ -796,7 +796,8 @@ class SettingsActivity : AppCompatActivity() {
             if (hasWidget) {
                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
             }
-            finish()
+            // Stay on the screen after saving: the user sees the confirmation and can keep editing.
+            Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
         }
 
         setContentView(outer)
