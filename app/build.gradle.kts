@@ -8,8 +8,10 @@ plugins {
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 // Permanent signing key, provided by CI through environment variables (GitHub Secrets).
+// Values are trimmed: a space or newline pasted into a secret would break the password.
 // Without them (local builds) the standard debug key is used.
-val ksPath: String? = System.getenv("KEYSTORE_PATH")
+fun env(name: String): String? = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
+val ksPath: String? = env("KEYSTORE_PATH")
 
 android {
     namespace = "com.byfilipp.widget"
@@ -27,9 +29,9 @@ android {
         create("ci") {
             if (ksPath != null) {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = env("KEYSTORE_PASSWORD")
+                keyAlias = env("KEY_ALIAS")
+                keyPassword = env("KEY_PASSWORD")
             }
         }
     }
