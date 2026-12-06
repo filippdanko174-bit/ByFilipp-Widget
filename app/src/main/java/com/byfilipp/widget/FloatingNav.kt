@@ -48,7 +48,7 @@ class FloatingNav(
         val glass = GradientDrawable()
         glass.cornerRadius = dp(32).toFloat()
         val surface = themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFFECE6F0.toInt())
-        glass.setColor(ColorUtils.setAlpha(surface, 235))
+        glass.setColor(setAlpha(surface, 235))
         glass.setStroke(dp(1), themeColor(com.google.android.material.R.attr.colorOutlineVariant, 0x33000000))
         capsule.background = glass
         capsule.setPadding(pad, pad, pad, pad)
@@ -91,7 +91,7 @@ class FloatingNav(
                 viewTreeObserver.removeOnGlobalLayoutListener(this)
                 itemW = (capsule.width - pad * 2) / count
                 indicator.layoutParams = FrameLayout.LayoutParams(itemW, dp(56), Gravity.START or Gravity.CENTER_VERTICAL)
-                indicator.translationX = (pad + current * itemW).toFloat()
+                indicator.translationX = (current * itemW).toFloat()
             }
         })
     }
@@ -133,7 +133,8 @@ class FloatingNav(
     }
 
     private fun moveIndicator(index: Int, animate: Boolean) {
-        val target = (pad + index * itemW).toFloat()
+        // The highlight sits inside the capsule padding already, so the shift is only the item offset.
+        val target = (index * itemW).toFloat()
         if (animate && itemW != 0) {
             indicator.animate().cancel()
             indicator.animate().translationX(target).setDuration(380)
@@ -174,9 +175,7 @@ class FloatingNav(
             .setInterpolator(DecelerateInterpolator())
             .start()
     }
-}
 
-/** Small helper: sets the alpha of a color, keeping its RGB. */
-private object ColorUtils {
-    fun setAlpha(color: Int, alpha: Int): Int = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+    private fun setAlpha(color: Int, alpha: Int): Int =
+        Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 }
