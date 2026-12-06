@@ -65,6 +65,9 @@ object Planner {
         val bells = bellsByDay[today.dayOfWeek.value].orEmpty()
         val n = minOf(ls.size, bells.size)
 
+        // How many of today's lessons have already ended.
+        val doneToday = (0 until n).count { nowMs >= at(today, bells[it].end) }
+
         var state = DONE
         var idx = -1
         if (n > 0) {
@@ -87,7 +90,8 @@ object Planner {
                 val end = at(today, bells[idx].end)
                 return Model(
                     header, ctx.getString(R.string.lbl_now, idx + 1, n), ls[idx].subject,
-                    sub(ls[idx], bells[idx]), ctx.getString(R.string.cd_ends), end,
+                    encourage(ls[idx], bells[idx], cfg, doneToday, n) ?: sub(ls[idx], bells[idx]),
+                    ctx.getString(R.string.cd_ends), end,
                     rows(ls, bells, idx + 1, n), minOf(end, midnight),
                 )
             }
@@ -98,7 +102,8 @@ object Planner {
                 else ctx.getString(R.string.lbl_next, idx + 1, n)
                 return Model(
                     header, label, ls[idx].subject,
-                    sub(ls[idx], bells[idx]), ctx.getString(R.string.cd_starts), start,
+                    encourage(ls[idx], bells[idx], cfg, doneToday, n) ?: sub(ls[idx], bells[idx]),
+                    ctx.getString(R.string.cd_starts), start,
                     rows(ls, bells, idx + 1, n), minOf(start, midnight),
                 )
             }
@@ -116,9 +121,54 @@ object Planner {
                 else d.dayOfWeek.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase(loc) }
                 // Lessons finished today: say so, and name the next day.
                 val label = if (todayHadLessons) ctx.getString(R.string.lbl_done_next, dayName) else dayName
-                return Model(header, label, l2[0].subject, sub(l2[0], b2[0]), null, null, rows(l2, b2, 1, n2), midnight)
+                val note = if (todayHadLessons) doneNote(today, sched, bellsByDay, nowMs, doneToday, n) else null
+                return Model(
+                    header, label, l2[0].subject,
+                    note ?: sub(l2[0], b2[0]),
+                    null, null, rows(l2, b2, 1, n2), midnight,
+                )
             }
         }
         return Model(header, ctx.getString(R.string.lbl_none), "", "", null, null, emptyList(), midnight)
+    }
+
+    /** Encouragement line while lessons are going on: "Ты продержался 5/7 уроков". Null if nothing to say. */
+    private fun encourage(l: Lesson, s: Slot, cfg: WidgetCfg, done: Int, n: Int): String? {
+        if (n == 0) return null
+        return if (done == 0) "Сегодня $n уроков, держись" else "Ты продержался $done/$n уроков"
+    }
+
+    /** Line after the last lesson of the day: all lessons of the week, or all lessons of today. */
+    private fun doneNote(
+        today: LocalDate,
+        sched: Map<Int, List<Lesson>>,
+        bellsByDay: Map<Int, List<Slot>>,
+        nowMs: Long,
+        doneToday: Int,
+        nToday: Int,
+    ): String? {
+        if (nToday == 0) return null
+        // The week runs Monday..Saturday; count lessons up to today.
+        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        var weekTotal = 0
+        var weekDone = 0
+        for (k in 0..5) {
+            val d = monday.plusDays(k.toLong())
+            val total = minOf(sched[d.dayOfWeek.value].orEmpty().size, bellsByDay[d.dayOfWeek.value].orEmpty().size)
+            weekTotal += total
+            weekDone += when {
+                d.isBefore(today) -> total
+                d == today -> doneToday
+                else -> 0
+            }
+        }
+        // Count only up to today: a week that is still going must not claim the whole week yet.
+        val weekFinishedToday = weekDone == weekTotal && weekTotal > 0
+        val lastDayOfWeek = today.dayOfWeek.value >= 6 || weekFinishedToday
+        return if (weekFinishedToday && lastDayOfWeek) {
+            "Ты продержался всю неделю: $weekDone/$weekTotal уроков"
+        } else {
+            "Ты продержался все уроки: $doneToday/$nToday"
+        }
     }
 }
