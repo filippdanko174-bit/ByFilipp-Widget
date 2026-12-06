@@ -126,26 +126,15 @@ open class ScheduleWidget : AppWidgetProvider() {
             }
         }
 
-        /** Colors as [background RGB, text, secondary text, accent]. */
-        private fun colors(ctx: Context, style: WidgetStyle, dark: Boolean): IntArray {
+        /** Accent color of the style (in both themes), with a fallback when the style has none. */
+        private fun accentOf(ctx: Context, style: WidgetStyle, dark: Boolean): Int {
             val pal = if (dark) (style.dark ?: style.light) else style.light
-            if (pal != null) return intArrayOf(pal.bg and 0xFFFFFF, pal.fg, pal.fg2, pal.accent)
-            // Material You: colors from the wallpaper palette on Android 12+.
+            if (pal != null) return pal.accent
+            // Material You: the wallpaper accent on Android 12+.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                return intArrayOf(
-                    ctx.getColor(
-                        if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50,
-                    ) and 0xFFFFFF,
-                    ctx.getColor(if (dark) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900),
-                    ctx.getColor(if (dark) android.R.color.system_neutral2_300 else android.R.color.system_neutral2_700),
-                    ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600),
-                )
+                return ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
             }
-            return if (dark) {
-                intArrayOf(0x1C1C1E, 0xFFFFFFFF.toInt(), 0xFFB8B8BE.toInt(), 0xFF4C8DFF.toInt())
-            } else {
-                intArrayOf(0xFFFFFF, 0xFF111111.toInt(), 0xFF555560.toInt(), 0xFF4C8DFF.toInt())
-            }
+            return 0xFF4C8DFF.toInt()
         }
 
         /** Mixes two RGB colors: [t] = 0 gives [a], 1 gives [b]. */
@@ -167,15 +156,16 @@ open class ScheduleWidget : AppWidgetProvider() {
         }
 
         /**
-         * Gradient background drawn as a bitmap: lighter at the top, the style color at the bottom,
-         * with a soft accent glow in the upper corner. The corner size follows the style's radius.
+         * Bright gradient background, Duolingo-style: the accent color, lighter at the top and
+         * a little deeper at the bottom, with a soft highlight in the corner.
+         * The corner size follows the style's radius.
          */
-        private fun gradientBackground(base: Int, accent: Int, radius: Int, dark: Boolean): Bitmap {
+        private fun gradientBackground(accent: Int, radius: Int): Bitmap {
             val size = 256
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
-            val top = if (dark) mix(base, 0xFFFFFF, 0.10f) else mix(base, 0xFFFFFF, 0.35f)
-            val bottom = if (dark) mix(base, 0x000000, 0.25f) else mix(base, 0x000000, 0.06f)
+            val top = mix(accent, 0xFFFFFF, 0.18f)
+            val bottom = mix(accent, 0x000000, 0.10f)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.shader = LinearGradient(0f, 0f, 0f, size.toFloat(), top, bottom, Shader.TileMode.CLAMP)
             val r = when (radius) {
@@ -184,11 +174,11 @@ open class ScheduleWidget : AppWidgetProvider() {
                 else -> size * 0.13f
             }
             canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, paint)
-            // A soft accent glow in the top-right corner, like a highlight on a card.
+            // A soft white highlight in the top-right corner.
             val glow = Paint(Paint.ANTI_ALIAS_FLAG)
             glow.shader = LinearGradient(
-                size.toFloat(), 0f, size * 0.4f, size * 0.5f,
-                (accent and 0x00FFFFFF) or 0x66000000, 0x00000000, Shader.TileMode.CLAMP,
+                size.toFloat(), 0f, size * 0.35f, size * 0.55f,
+                0x44FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP,
             )
             canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, glow)
             return bmp
@@ -201,11 +191,10 @@ open class ScheduleWidget : AppWidgetProvider() {
             val rv = RemoteViews(ctx.packageName, R.layout.widget)
             val style = Styles.find(cfg.style, customStyles)
             val dark = cfg.theme == 0
-            val c = colors(ctx, style, dark)
-            val bgRgb = c[0]
-            val fg = c[1]
-            val fg2 = c[2]
-            val accent = c[3]
+            val accent = accentOf(ctx, style, dark)
+            // Text on the bright background: white or dark, whichever reads better.
+            val fg = contrastText(accent)
+            val fg2 = mix(fg, accent, 0.25f)
 
             // Size from the widget's dp size. Small widgets get smaller text and padding,
             // but still show as many next lessons as fit in the height.
@@ -227,11 +216,11 @@ open class ScheduleWidget : AppWidgetProvider() {
             // Very short widgets drop the date row to keep the lessons visible.
             val showHeader = cfg.header && !(small && hDp < 130) && !tiny
 
-            // Gradient background for every style and both themes, drawn as a bitmap.
-            rv.setImageViewBitmap(R.id.bg, gradientBackground(bgRgb, accent, style.radius, dark))
+            // Bright gradient background drawn as a bitmap.
+            rv.setImageViewBitmap(R.id.bg, gradientBackground(accent, style.radius))
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha * 255 / 100)
 
-            // Picture layer: a pattern in the accent color, faded with the background opacity.
+            // Picture layer: a pattern in the text color, faded with the background opacity.
             val artRes = when (style.art) {
                 1 -> R.drawable.art_burst
                 2 -> R.drawable.art_dots
@@ -239,8 +228,8 @@ open class ScheduleWidget : AppWidgetProvider() {
             }
             if (artRes != 0) {
                 rv.setImageViewResource(R.id.art, artRes)
-                rv.setInt(R.id.art, "setColorFilter", accent)
-                rv.setInt(R.id.art, "setImageAlpha", 90 * cfg.alpha / 100)
+                rv.setInt(R.id.art, "setColorFilter", fg)
+                rv.setInt(R.id.art, "setImageAlpha", 50 * cfg.alpha / 100)
                 rv.setViewVisibility(R.id.art, View.VISIBLE)
             } else {
                 rv.setViewVisibility(R.id.art, View.GONE)
@@ -256,16 +245,16 @@ open class ScheduleWidget : AppWidgetProvider() {
             text(R.id.gear, "⚙", fg2, if (small) 11f else 14f)
             rv.setViewVisibility(R.id.headRow, if (showHeader) View.VISIBLE else View.GONE)
 
-            // The label is a colored chip ("СЕЙЧАС · 3/8") with text that reads on the accent color.
-            text(R.id.label, m.label.uppercase(), contrastText(accent), if (tiny) 9f else if (small) 10f else if (large) 14f else 12f)
-            rv.setInt(R.id.label, "setBackgroundColor", accent)
+            // The label is a light chip ("СЕЙЧАС · 3/8") with accent-colored text.
+            text(R.id.label, m.label.uppercase(), accent, if (tiny) 9f else if (small) 10f else if (large) 14f else 12f)
+            rv.setInt(R.id.label, "setBackgroundColor", fg)
             val chipPad = (6 * density).toInt()
             rv.setViewPadding(R.id.label, chipPad, (2 * density).toInt(), chipPad, (2 * density).toInt())
 
             text(R.id.title, m.title, fg, if (tiny) 13f else if (small) 16f else if (large) 30f else 24f)
 
             // The encouragement / end-of-day line or the time and teacher line. Hidden on the 1x1 size.
-            text(R.id.sub, m.sub, if (small) fg else fg2, if (small) 11f else 13f)
+            text(R.id.sub, m.sub, fg2, if (small) 11f else 13f)
             rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || tiny) View.GONE else View.VISIBLE)
 
             // Countdown: only while the end is in the future, so it never goes below zero.
@@ -274,7 +263,7 @@ open class ScheduleWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.cdRow, View.VISIBLE)
                 val cdSp = if (tiny) 10f else if (small) 11f else 13f
                 text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, cdSp)
-                rv.setTextColor(R.id.cd, accent)
+                rv.setTextColor(R.id.cd, fg)
                 rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, cdSp * cfg.scale / 100f)
                 rv.setChronometerCountDown(R.id.cd, true)
                 rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (cdEnd - nowMs), null, true)
