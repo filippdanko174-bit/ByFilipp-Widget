@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="144dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="614"
+    android:tint="#FFFFFFFF">
+    <!-- Crab when the day is over: one arm up, waving. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M420,125 H595 V200 H420 Z
+            M380,165 H435 V200 H380 Z
+            M595,95 H640 V165 H595 Z
+            M420,200 H440 V283 H420 Z
+            M465,200 H487 V283 H465 Z
+            M532,200 H552 V283 H532 Z
+            M575,200 H595 V283 H575 Z
+            M443,143 V163 H463 V143 Z
+            M550,143 V163 H570 V143 Z" />
+</vector>
