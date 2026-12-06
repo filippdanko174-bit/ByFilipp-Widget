@@ -7,6 +7,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -139,6 +145,37 @@ open class ScheduleWidget : AppWidgetProvider() {
             }
         }
 
+        /** Mixes two RGB colors: [t] = 0 gives [a], 1 gives [b]. */
+        private fun mix(a: Int, b: Int, t: Float): Int {
+            fun ch(shift: Int): Int {
+                val x = (a shr shift) and 0xFF
+                val y = (b shr shift) and 0xFF
+                return (x + (y - x) * t).toInt()
+            }
+            return 0xFF000000.toInt() or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+        }
+
+        /**
+         * Gradient background drawn as a bitmap: lighter at the top, the style color at the bottom.
+         * The corner size follows the style's radius. Works for every style and both themes.
+         */
+        private fun gradientBackground(base: Int, radius: Int, dark: Boolean): Bitmap {
+            val size = 256
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val top = if (dark) mix(base, 0xFFFFFF, 0.10f) else mix(base, 0xFFFFFF, 0.35f)
+            val bottom = if (dark) mix(base, 0x000000, 0.25f) else mix(base, 0x000000, 0.06f)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.shader = LinearGradient(0f, 0f, 0f, size.toFloat(), top, bottom, Shader.TileMode.CLAMP)
+            val r = when (radius) {
+                0 -> size * 0.05f
+                1 -> size * 0.09f
+                else -> size * 0.13f
+            }
+            canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, paint)
+            return bmp
+        }
+
         private fun render(
             ctx: Context, mgr: AppWidgetManager, id: Int, cfg: WidgetCfg, m: Model, nowMs: Long,
             customStyles: List<WidgetStyle>,
@@ -170,22 +207,8 @@ open class ScheduleWidget : AppWidgetProvider() {
             // Very short widgets drop the date row to keep the lessons visible.
             val showHeader = cfg.header && !(small && hDp < 130)
 
-            // Light theme with a gradient style: vector gradient background (no color filter on top).
-            val gradRes = if (!dark) when (style.id) {
-                "claude" -> R.drawable.grad_claude
-                else -> 0
-            } else 0
-            if (gradRes != 0) {
-                rv.setImageViewResource(R.id.bg, gradRes)
-            } else {
-                val bgRes = when (style.radius) {
-                    0 -> R.drawable.widget_bg_s
-                    1 -> R.drawable.widget_bg_m
-                    else -> R.drawable.widget_bg
-                }
-                rv.setImageViewResource(R.id.bg, bgRes)
-                rv.setInt(R.id.bg, "setColorFilter", 0xFF000000.toInt() or bgRgb)
-            }
+            // Gradient background for every style and both themes, drawn as a bitmap.
+            rv.setImageViewBitmap(R.id.bg, gradientBackground(bgRgb, style.radius, dark))
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha * 255 / 100)
 
             // Picture layer: a pattern in the accent color, faded with the background opacity.
@@ -212,11 +235,11 @@ open class ScheduleWidget : AppWidgetProvider() {
             text(R.id.header, m.header, fg2, if (small) 10f else 12f)
             text(R.id.gear, "⚙", fg2, if (small) 11f else 14f)
             rv.setViewVisibility(R.id.headRow, if (showHeader) View.VISIBLE else View.GONE)
-            // The label is the "now / next / break" chip; the title is the lesson name.
-            text(R.id.label, m.label.uppercase(), accent, if (small) 10f else 12f)
-            text(R.id.title, m.title, fg, if (small) 16f else if (large) 28f else 22f)
+            // The label is the "now / next / break" chip; the title is the lesson name, bold and big.
+            text(R.id.label, m.label.uppercase(), accent, if (small) 10f else if (large) 14f else 12f)
+            text(R.id.title, m.title, fg, if (small) 16f else if (large) 30f else 24f)
             text(R.id.sub, m.sub, fg2, 13f)
-            // The time and teacher line only fits in larger widgets.
+            // The encouragement or the time/teacher line only fits in larger widgets.
             rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || small) View.GONE else View.VISIBLE)
 
             // Countdown: only while the end is in the future, so it never goes below zero.
