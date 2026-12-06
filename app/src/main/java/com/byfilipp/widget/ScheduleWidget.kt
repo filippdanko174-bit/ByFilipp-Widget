@@ -14,7 +14,11 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 
-class ScheduleWidget : AppWidgetProvider() {
+/**
+ * The widget. Three sizes are offered in the widget picker: 2x2 ([ScheduleWidget]), 4x2
+ * ([ScheduleWidgetWide]) and 4x4 ([ScheduleWidgetLarge]). They share all the code below.
+ */
+open class ScheduleWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         refresh(context, mgr, ids)
@@ -52,10 +56,19 @@ class ScheduleWidget : AppWidgetProvider() {
         private const val ACTION_EXACT_STATE =
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
 
+        /** Every size of the widget: their ids are all refreshed together. */
+        private val providers = listOf(
+            ScheduleWidget::class.java,
+            ScheduleWidgetWide::class.java,
+            ScheduleWidgetLarge::class.java,
+        )
+
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
-            val ids = mgr.getAppWidgetIds(ComponentName(ctx, ScheduleWidget::class.java))
-            refresh(ctx, mgr, ids)
+            for (cls in providers) {
+                val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
+                refresh(ctx, mgr, ids)
+            }
         }
 
         private fun refresh(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
@@ -145,8 +158,9 @@ class ScheduleWidget : AppWidgetProvider() {
             val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 250)
             val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
             val small = wDp < 200 || hDp < 200
+            val large = wDp >= 250 && hDp >= 250
             val density = ctx.resources.displayMetrics.density
-            val pad = ((if (small) 8 else 18) * density).toInt()
+            val pad = ((if (small) 10 else 18) * density).toInt()
             rv.setViewPadding(R.id.inner, pad, pad, pad, pad)
 
             // Height left for lesson rows: title block ~70dp when small, ~110dp otherwise; a row ~17dp.
@@ -198,8 +212,9 @@ class ScheduleWidget : AppWidgetProvider() {
             text(R.id.header, m.header, fg2, if (small) 10f else 12f)
             text(R.id.gear, "⚙", fg2, if (small) 11f else 14f)
             rv.setViewVisibility(R.id.headRow, if (showHeader) View.VISIBLE else View.GONE)
+            // The label is the "now / next / break" chip; the title is the lesson name.
             text(R.id.label, m.label.uppercase(), accent, if (small) 10f else 12f)
-            text(R.id.title, m.title, fg, if (small) 16f else 22f)
+            text(R.id.title, m.title, fg, if (small) 16f else if (large) 28f else 22f)
             text(R.id.sub, m.sub, fg2, 13f)
             // The time and teacher line only fits in larger widgets.
             rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || small) View.GONE else View.VISIBLE)
