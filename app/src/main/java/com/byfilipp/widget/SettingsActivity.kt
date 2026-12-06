@@ -42,8 +42,9 @@ import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating glass navigation capsule. The palette tab opens the theme choice. The schedule is one
- * column: a card per day with numbered lessons. Launched without a widget id it edits the defaults (id 0).
+ * floating navigation capsule with page slides. The palette tab opens the theme choice.
+ * The schedule is one column: a card per day with numbered lessons.
+ * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -900,12 +901,11 @@ class SettingsActivity : AppCompatActivity() {
         buildInfoPage(c3)
 
         val pages = listOf(p0, p1, p2, p3)
-        for ((i, p) in pages.withIndex()) {
-            p.visibility = if (i == 0) View.VISIBLE else View.GONE
+        for (p in pages) {
             frame.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
-        // Bottom: save button + floating glass navigation capsule.
+        // Bottom: save button + floating navigation capsule (it slides the pages).
         val bottom = LinearLayout(this)
         bottom.orientation = LinearLayout.VERTICAL
         bottom.setPadding(px(16), px(4), px(16), px(16))
@@ -917,11 +917,8 @@ class SettingsActivity : AppCompatActivity() {
             this,
             listOf("Виджет", "Звонки", "Расписание", "Инфо"),
             listOf(R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar, R.drawable.ic_nav_info),
-        ) { idx ->
-            for ((i, p) in pages.withIndex()) {
-                p.visibility = if (i == idx) View.VISIBLE else View.GONE
-            }
-        }
+        ) { }
+        nav.attachPages(pages)
         val navLp = LinearLayout.LayoutParams(MATCH, WRAP)
         navLp.topMargin = px(10)
         bottom.addView(nav, navLp)
