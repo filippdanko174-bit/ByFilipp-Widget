@@ -19,6 +19,9 @@ import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * The widget. Five sizes are offered in the widget picker: compact 1x1 ([ScheduleWidgetCompact]),
@@ -155,8 +158,15 @@ open class ScheduleWidget : AppWidgetProvider() {
             return if (0.299 * r + 0.587 * g + 0.114 * b > 150) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
         }
 
+        /** Night is from 22:00 to 07:00: the widget darkens, during the day it is brighter. */
+        private fun isNight(): Boolean {
+            val h = LocalTime.now().hour
+            return h >= 22 || h < 7
+        }
+
         /**
          * Pose of the crab, from the state shown in the label and the lesson name in the title.
+         * Monday before the first lesson: the crab holds flowers ("new week").
          * During a lesson the crab holds an item of that subject:
          * PE: whistle; chemistry, biology: flask; literature, history, Russian, English: book;
          * geography: globe; math (algebra, geometry, probability and statistics): set square;
@@ -167,10 +177,11 @@ open class ScheduleWidget : AppWidgetProvider() {
          * A break: leaning on the widget; before the first lesson: sitting;
          * the day is over or there are no lessons: waving; otherwise the standing pose.
          */
-        private fun crabPose(label: String, title: String): Int {
+        private fun crabPose(label: String, title: String, monday: Boolean): Int {
             val l = label.lowercase()
             val t = title.lowercase()
             return when {
+                (l.contains("дальше") || l.contains("next")) && monday -> R.drawable.art_crab_flowers
                 l.contains("сейчас") || l.contains("now") -> when {
                     t.contains("физкульт") || t.contains("физра") -> R.drawable.art_crab_pe
                     t.contains("хим") || t.contains("биолог") -> R.drawable.art_crab_chem
@@ -199,15 +210,15 @@ open class ScheduleWidget : AppWidgetProvider() {
 
         /**
          * Bright gradient background, Duolingo-style: the accent color, lighter at the top and
-         * a little deeper at the bottom, with a soft highlight in the corner.
+         * a little deeper at the bottom, with a soft highlight in the corner. At night it is darker.
          * The corner size follows the style's radius.
          */
-        private fun gradientBackground(accent: Int, radius: Int): Bitmap {
+        private fun gradientBackground(accent: Int, radius: Int, night: Boolean): Bitmap {
             val size = 256
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
-            val top = mix(accent, 0xFFFFFF, 0.18f)
-            val bottom = mix(accent, 0x000000, 0.10f)
+            val top = if (night) mix(accent, 0x000000, 0.30f) else mix(accent, 0xFFFFFF, 0.25f)
+            val bottom = if (night) mix(accent, 0x000000, 0.55f) else mix(accent, 0x000000, 0.05f)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.shader = LinearGradient(0f, 0f, 0f, size.toFloat(), top, bottom, Shader.TileMode.CLAMP)
             val r = when (radius) {
@@ -216,18 +227,18 @@ open class ScheduleWidget : AppWidgetProvider() {
                 else -> size * 0.13f
             }
             canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, paint)
-            // A soft white highlight in the top-right corner.
+            // A soft highlight in the top-right corner: weaker at night.
             val glow = Paint(Paint.ANTI_ALIAS_FLAG)
             glow.shader = LinearGradient(
                 size.toFloat(), 0f, size * 0.35f, size * 0.55f,
-                0x44FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP,
+                if (night) 0x22FFFFFF else 0x44FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP,
             )
             canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, glow)
             return bmp
         }
 
         private fun render(
-            ctx: Context, mgr: AppWidgetManager, id: Int, cfg: WidgetCfg, m: Model, nowMs: Long,
+            ctx: Context, mgr: AppWidgetManager, id: Int, cfg: WidgetCfg, m0: Model, nowMs: Long,
             customStyles: List<WidgetStyle>,
         ): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget)
@@ -237,6 +248,12 @@ open class ScheduleWidget : AppWidgetProvider() {
             // Text on the bright background: white or dark, whichever reads better.
             val fg = contrastText(accent)
             val fg2 = mix(fg, accent, 0.25f)
+
+            // Monday before the first lesson: a "new week" line instead of the usual one.
+            val monday = LocalDate.now().dayOfWeek == DayOfWeek.MONDAY
+            val startingWeek = monday && (m0.label.lowercase().contains("дальше") ||
+                m0.label.lowercase().contains("next"))
+            val m = if (startingWeek) m0.copy(sub = "Новая неделя, держись") else m0
 
             // Size from the widget's dp size. Small widgets get smaller text and padding,
             // but still show as many next lessons as fit in the height.
@@ -258,16 +275,16 @@ open class ScheduleWidget : AppWidgetProvider() {
             // Very short widgets drop the date row to keep the lessons visible.
             val showHeader = cfg.header && !(small && hDp < 130) && !tiny
 
-            // Bright gradient background drawn as a bitmap. The opacity slider sets the whole widget's
-            // opacity: 100% is solid, lower values let the wallpaper show through.
-            rv.setImageViewBitmap(R.id.bg, gradientBackground(accent, style.radius))
+            // Bright by day, darker at night, drawn as a bitmap. The opacity slider sets the whole
+            // widget's opacity: 100% is solid, lower values let the wallpaper show through.
+            rv.setImageViewBitmap(R.id.bg, gradientBackground(accent, style.radius, isNight()))
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha.coerceIn(0, 100) * 255 / 100)
 
             // Picture layer. The crab (style "Claude") changes its pose and its item with the lesson;
             // other patterns stay a faint texture. Both follow the opacity slider.
             val crab = style.art == 1
             val artRes = when (style.art) {
-                1 -> crabPose(m.label, m.title)
+                1 -> crabPose(m.label, m.title, monday)
                 2 -> R.drawable.art_dots
                 else -> 0
             }
