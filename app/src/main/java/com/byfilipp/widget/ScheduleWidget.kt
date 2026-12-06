@@ -21,8 +21,9 @@ import android.view.View
 import android.widget.RemoteViews
 
 /**
- * The widget. Three sizes are offered in the widget picker: 2x2 ([ScheduleWidget]), 4x2
- * ([ScheduleWidgetWide]) and 4x4 ([ScheduleWidgetLarge]). They share all the code below.
+ * The widget. Five sizes are offered in the widget picker: compact 1x1 ([ScheduleWidgetCompact]),
+ * 2x2 ([ScheduleWidget]), tall 2x4 ([ScheduleWidgetTall]), wide 4x2 ([ScheduleWidgetWide]) and
+ * 4x4 ([ScheduleWidgetLarge]). They share all the code below and adapt to their own size.
  */
 open class ScheduleWidget : AppWidgetProvider() {
 
@@ -65,6 +66,8 @@ open class ScheduleWidget : AppWidgetProvider() {
         /** Every size of the widget: their ids are all refreshed together. */
         private val providers = listOf(
             ScheduleWidget::class.java,
+            ScheduleWidgetCompact::class.java,
+            ScheduleWidgetTall::class.java,
             ScheduleWidgetWide::class.java,
             ScheduleWidgetLarge::class.java,
         )
@@ -209,18 +212,20 @@ open class ScheduleWidget : AppWidgetProvider() {
             val opts = mgr.getAppWidgetOptions(id)
             val wDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 250)
             val hDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
+            val tiny = wDp < 120 || hDp < 120
             val small = wDp < 200 || hDp < 200
             val large = wDp >= 250 && hDp >= 250
             val density = ctx.resources.displayMetrics.density
-            val pad = ((if (small) 10 else 18) * density).toInt()
+            val pad = ((if (tiny) 6 else if (small) 10 else 18) * density).toInt()
             rv.setViewPadding(R.id.inner, pad, pad, pad, pad)
 
             // Height left for lesson rows: title block ~70dp when small, ~110dp otherwise; a row ~17dp.
+            // The compact 1x1 widget has no room for rows at all.
             val titleBlock = if (small) 70 else 110
-            val rowsFit = ((hDp - titleBlock) / 17).coerceAtLeast(0)
+            val rowsFit = if (tiny) 0 else ((hDp - titleBlock) / 17).coerceAtLeast(0)
             val showRows = minOf(cfg.upcoming, rowsFit)
             // Very short widgets drop the date row to keep the lessons visible.
-            val showHeader = cfg.header && !(small && hDp < 130)
+            val showHeader = cfg.header && !(small && hDp < 130) && !tiny
 
             // Gradient background for every style and both themes, drawn as a bitmap.
             rv.setImageViewBitmap(R.id.bg, gradientBackground(bgRgb, accent, style.radius, dark))
@@ -247,27 +252,27 @@ open class ScheduleWidget : AppWidgetProvider() {
                 rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_SP, baseSp * cfg.scale / 100f)
             }
 
-            text(R.id.header, m.header, fg2, if (small) 10f else 12f)
+            text(R.id.header, m.header, fg2, if (tiny) 9f else if (small) 10f else 12f)
             text(R.id.gear, "⚙", fg2, if (small) 11f else 14f)
             rv.setViewVisibility(R.id.headRow, if (showHeader) View.VISIBLE else View.GONE)
 
             // The label is a colored chip ("СЕЙЧАС · 3/8") with text that reads on the accent color.
-            text(R.id.label, m.label.uppercase(), contrastText(accent), if (small) 10f else if (large) 14f else 12f)
+            text(R.id.label, m.label.uppercase(), contrastText(accent), if (tiny) 9f else if (small) 10f else if (large) 14f else 12f)
             rv.setInt(R.id.label, "setBackgroundColor", accent)
             val chipPad = (6 * density).toInt()
             rv.setViewPadding(R.id.label, chipPad, (2 * density).toInt(), chipPad, (2 * density).toInt())
 
-            text(R.id.title, m.title, fg, if (small) 16f else if (large) 30f else 24f)
+            text(R.id.title, m.title, fg, if (tiny) 13f else if (small) 16f else if (large) 30f else 24f)
 
-            // The encouragement / end-of-day line or the time and teacher line. Shown on every size.
+            // The encouragement / end-of-day line or the time and teacher line. Hidden on the 1x1 size.
             text(R.id.sub, m.sub, if (small) fg else fg2, if (small) 11f else 13f)
-            rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty()) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || tiny) View.GONE else View.VISIBLE)
 
             // Countdown: only while the end is in the future, so it never goes below zero.
             val cdEnd = m.cdEnd
             if (cdEnd != null && cdEnd > nowMs && cfg.countdown) {
                 rv.setViewVisibility(R.id.cdRow, View.VISIBLE)
-                val cdSp = if (small) 11f else 13f
+                val cdSp = if (tiny) 10f else if (small) 11f else 13f
                 text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, cdSp)
                 rv.setTextColor(R.id.cd, accent)
                 rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, cdSp * cfg.scale / 100f)
