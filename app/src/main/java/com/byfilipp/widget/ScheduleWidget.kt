@@ -155,11 +155,19 @@ open class ScheduleWidget : AppWidgetProvider() {
             return 0xFF000000.toInt() or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
         }
 
+        /** Text color that reads well on the given background: dark on light, light on dark. */
+        private fun contrastText(bg: Int): Int {
+            val r = (bg shr 16) and 0xFF
+            val g = (bg shr 8) and 0xFF
+            val b = bg and 0xFF
+            return if (0.299 * r + 0.587 * g + 0.114 * b > 150) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+        }
+
         /**
-         * Gradient background drawn as a bitmap: lighter at the top, the style color at the bottom.
-         * The corner size follows the style's radius. Works for every style and both themes.
+         * Gradient background drawn as a bitmap: lighter at the top, the style color at the bottom,
+         * with a soft accent glow in the upper corner. The corner size follows the style's radius.
          */
-        private fun gradientBackground(base: Int, radius: Int, dark: Boolean): Bitmap {
+        private fun gradientBackground(base: Int, accent: Int, radius: Int, dark: Boolean): Bitmap {
             val size = 256
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
@@ -173,6 +181,13 @@ open class ScheduleWidget : AppWidgetProvider() {
                 else -> size * 0.13f
             }
             canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, paint)
+            // A soft accent glow in the top-right corner, like a highlight on a card.
+            val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+            glow.shader = LinearGradient(
+                size.toFloat(), 0f, size * 0.4f, size * 0.5f,
+                (accent and 0x00FFFFFF) or 0x66000000, 0x00000000, Shader.TileMode.CLAMP,
+            )
+            canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), r, r, glow)
             return bmp
         }
 
@@ -208,7 +223,7 @@ open class ScheduleWidget : AppWidgetProvider() {
             val showHeader = cfg.header && !(small && hDp < 130)
 
             // Gradient background for every style and both themes, drawn as a bitmap.
-            rv.setImageViewBitmap(R.id.bg, gradientBackground(bgRgb, style.radius, dark))
+            rv.setImageViewBitmap(R.id.bg, gradientBackground(bgRgb, accent, style.radius, dark))
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha * 255 / 100)
 
             // Picture layer: a pattern in the accent color, faded with the background opacity.
@@ -235,12 +250,18 @@ open class ScheduleWidget : AppWidgetProvider() {
             text(R.id.header, m.header, fg2, if (small) 10f else 12f)
             text(R.id.gear, "⚙", fg2, if (small) 11f else 14f)
             rv.setViewVisibility(R.id.headRow, if (showHeader) View.VISIBLE else View.GONE)
-            // The label is the "now / next / break" chip; the title is the lesson name, bold and big.
-            text(R.id.label, m.label.uppercase(), accent, if (small) 10f else if (large) 14f else 12f)
+
+            // The label is a colored chip ("СЕЙЧАС · 3/8") with text that reads on the accent color.
+            text(R.id.label, m.label.uppercase(), contrastText(accent), if (small) 10f else if (large) 14f else 12f)
+            rv.setInt(R.id.label, "setBackgroundColor", accent)
+            val chipPad = (6 * density).toInt()
+            rv.setViewPadding(R.id.label, chipPad, (2 * density).toInt(), chipPad, (2 * density).toInt())
+
             text(R.id.title, m.title, fg, if (small) 16f else if (large) 30f else 24f)
-            text(R.id.sub, m.sub, fg2, 13f)
-            // The encouragement or the time/teacher line only fits in larger widgets.
-            rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || small) View.GONE else View.VISIBLE)
+
+            // The encouragement / end-of-day line or the time and teacher line. Shown on every size.
+            text(R.id.sub, m.sub, if (small) fg else fg2, if (small) 11f else 13f)
+            rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty()) View.GONE else View.VISIBLE)
 
             // Countdown: only while the end is in the future, so it never goes below zero.
             val cdEnd = m.cdEnd
