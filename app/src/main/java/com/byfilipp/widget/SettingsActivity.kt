@@ -26,6 +26,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -44,8 +45,8 @@ import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating bottom navigation. The schedule is one column: a card per day with numbered lessons
- * and its own "add lesson" button. Launched without a widget id it edits the defaults (id 0).
+ * floating bottom navigation. The palette tab opens the theme choice. The schedule is one column:
+ * a card per day with numbered lessons. Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -65,6 +66,8 @@ class SettingsActivity : AppCompatActivity() {
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
 
+    private val uiPrefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
+
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun hm(m: Int): String = String.format("%02d:%02d", m / 60, m % 60)
@@ -82,6 +85,7 @@ class SettingsActivity : AppCompatActivity() {
         themeColor(com.google.android.material.R.attr.colorOnSecondaryContainer, 0xFF1D192B.toInt())
     private fun primaryContainer() =
         themeColor(com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF.toInt())
+    private fun onPrimary() = themeColor(com.google.android.material.R.attr.colorOnPrimary, 0xFFFFFFFF.toInt())
 
     /** Big rounded tonal card with an icon + title text, added to [parent]; returns the content column. */
     private fun cardText(parent: LinearLayout, titleText: String, iconRes: Int): LinearLayout {
@@ -138,14 +142,6 @@ class SettingsActivity : AppCompatActivity() {
         t.textSize = 13f
         t.setTextColor(variant())
         t.setPadding(0, px(4), 0, px(4))
-        parent.addView(t)
-    }
-
-    private fun body(parent: LinearLayout, textRes: Int) {
-        val t = TextView(this)
-        t.setText(textRes)
-        t.textSize = 15f
-        t.setPadding(0, px(6), 0, px(6))
         parent.addView(t)
     }
 
@@ -247,6 +243,224 @@ class SettingsActivity : AppCompatActivity() {
         sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
         return sv to col
     }
+
+    // ---------- App theme (palette tab) ----------
+
+    /** Theme choice: system / light / dark, and the wallpaper-colors switch. */
+    private fun showThemeDialog() {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(px(24), px(8), px(24), 0)
+        val names = arrayOf("Системная", "Светлая", "Тёмная")
+        val current = uiPrefs.getInt("app_theme", 0)
+        val group = MaterialButtonToggleGroup(this)
+        group.isSingleSelection = true
+        group.isSelectionRequired = true
+        val ids = IntArray(3)
+        for (i in 0..2) {
+            val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            b.id = View.generateViewId()
+            b.text = names[i]
+            ids[i] = b.id
+            group.addView(b, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }
+        group.check(ids[current.coerceIn(0, 2)])
+        col.addView(group)
+
+        val dyn = switchRow(col, R.string.s_dynamic, uiPrefs.getBoolean("dynamic", true))
+        dyn.setPadding(0, px(12), 0, 0)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Тема")
+            .setView(col)
+            .setPositiveButton(R.string.s_apply) { _, _ ->
+                val sel = ids.indexOf(group.checkedButtonId).coerceAtLeast(0)
+                val dynChanged = dyn.isChecked != uiPrefs.getBoolean("dynamic", true)
+                uiPrefs.edit().putInt("app_theme", sel).putBoolean("dynamic", dyn.isChecked).apply()
+                applyNightMode(sel)
+                // Wallpaper colors are read when the app starts, so a restart is needed for that change.
+                if (dynChanged) {
+                    Toast.makeText(this, "Цвета применятся после перезапуска приложения", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
+    }
+
+    private fun applyNightMode(sel: Int) {
+        AppCompatDelegate.setDefaultNightMode(
+            when (sel) {
+                1 -> AppCompatDelegate.MODE_NIGHT_NO
+                2 -> AppCompatDelegate.MODE_NIGHT_YES
+                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            },
+        )
+    }
+
+    // ---------- Info page: cards like the reference design ----------
+
+    private fun chip(text: String, filled: Boolean): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.textSize = 14f
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.setPadding(px(18), px(10), px(18), px(10))
+        t.setTextColor(if (filled) onPrimary() else primary())
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.cornerRadius = px(24).toFloat()
+        bg.setColor(if (filled) primary() else Color.TRANSPARENT)
+        if (!filled) bg.setStroke(px(1), primary())
+        t.background = bg
+        return t
+    }
+
+    /** Action tile: icon, bold title, subtitle. Opens [onClick]. */
+    private fun tile(title: String, subtitle: String, iconRes: Int, onClick: () -> Unit): LinearLayout {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(px(16), px(16), px(16), px(16))
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.cornerRadius = px(24).toFloat()
+        bg.setColor(themeColor(com.google.android.material.R.attr.colorSurface, 0xFFFFFFFF.toInt()))
+        col.background = bg
+        val ic = ImageView(this)
+        ic.setImageResource(iconRes)
+        ic.setColorFilter(primary())
+        ic.setPadding(px(10), px(10), px(10), px(10))
+        val icBg = android.graphics.drawable.GradientDrawable()
+        icBg.cornerRadius = px(16).toFloat()
+        icBg.setColor(primaryContainer())
+        ic.background = icBg
+        col.addView(ic, LinearLayout.LayoutParams(px(48), px(48)))
+        val t = TextView(this)
+        t.text = title
+        t.textSize = 16f
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.setPadding(0, px(14), 0, 0)
+        col.addView(t)
+        val s = TextView(this)
+        s.text = subtitle
+        s.textSize = 13f
+        s.setTextColor(variant())
+        col.addView(s)
+        col.setOnClickListener { onClick() }
+        return col
+    }
+
+    private fun openUrl(url: String) {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    } catch (e: Exception) {
+        "?"
+    }
+
+    private fun showReport() {
+        val text = "ByFilipp Widget ${appVersion()}\n" +
+            "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
+            "Устройство: ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+            "ABI: ${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()}"
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Отчёт")
+            .setMessage(text)
+            .setPositiveButton("Скопировать") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("report", text))
+                Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
+    }
+
+    private fun buildInfoPage(page: LinearLayout) {
+        // Header card: chips, big title, description, support button.
+        val head = MaterialCardView(this)
+        head.radius = px(32).toFloat()
+        head.cardElevation = 0f
+        head.strokeWidth = 0
+        head.setCardBackgroundColor(primaryContainer())
+        val hlp = LinearLayout.LayoutParams(MATCH, WRAP)
+        hlp.topMargin = px(12)
+        head.layoutParams = hlp
+        val hc = LinearLayout(this)
+        hc.orientation = LinearLayout.VERTICAL
+        hc.setPadding(px(22), px(20), px(22), px(22))
+        head.addView(hc, ViewGroup.LayoutParams(MATCH, WRAP))
+
+        val chips = LinearLayout(this)
+        chips.orientation = LinearLayout.HORIZONTAL
+        chips.addView(chip("ByFilipp", true))
+        val sp = android.view.View(this)
+        chips.addView(sp, LinearLayout.LayoutParams(px(8), 1))
+        chips.addView(chip("Schedule", false))
+        hc.addView(chips)
+
+        val title = TextView(this)
+        title.text = "ByFilipp Widget"
+        title.textSize = 30f
+        title.typeface = Typeface.DEFAULT_BOLD
+        title.setTextColor(onSecondaryContainer())
+        title.setPadding(0, px(18), 0, 0)
+        hc.addView(title)
+
+        val desc = TextView(this)
+        desc.text = "Расписание уроков на экране телефона: текущий урок, обратный отсчёт и звонки. " +
+            "Работает без интернета, всё хранится на телефоне."
+        desc.textSize = 15f
+        desc.setTextColor(onSecondaryContainer())
+        desc.setPadding(0, px(10), 0, px(16))
+        hc.addView(desc)
+
+        val support = pill(R.string.s_import, true)
+        support.text = "Исходный код на GitHub"
+        support.setOnClickListener { openUrl("https://github.com/filippdanko174-bit/ByFilipp-Widget") }
+        hc.addView(support, LinearLayout.LayoutParams(MATCH, px(52)))
+        page.addView(head)
+
+        // Actions card: two tiles.
+        val actions = card(page, R.string.s_nav_info, R.drawable.ic_nav_info)
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val t1 = tile("Поднять вопрос", "Открыть GitHub issue", R.drawable.ic_nav_info) {
+            openUrl("https://github.com/filippdanko174-bit/ByFilipp-Widget/issues/new")
+        }
+        val t2 = tile("Собрать отчёт", "Android, ABI, устройство", R.drawable.ic_nav_widget) { showReport() }
+        val l1 = LinearLayout.LayoutParams(0, WRAP, 1f)
+        l1.marginEnd = px(8)
+        row.addView(t1, l1)
+        row.addView(t2, LinearLayout.LayoutParams(0, WRAP, 1f))
+        actions.addView(row)
+
+        // Help card.
+        val help = card(page, R.string.s_nav_info, R.drawable.ic_nav_calendar)
+        body(help, R.string.s_info_howto)
+        body(help, R.string.s_info_battery)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        ) {
+            val exact = pill(R.string.s_exact, false)
+            exact.setOnClickListener {
+                startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
+                )
+            }
+            val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+            lp.topMargin = px(8)
+            help.addView(exact, lp)
+        }
+    }
+
+    private fun body(parent: LinearLayout, textRes: Int) {
+        val t = TextView(this)
+        t.setText(textRes)
+        t.textSize = 15f
+        t.setPadding(0, px(6), 0, px(6))
+        parent.addView(t)
+    }
+
+    // ---------- Styles ----------
 
     /** Rebuilds the row of style chips (built-in + custom), keeping [selectedStyle] checked. */
     private fun rebuildStyles() {
@@ -567,6 +781,8 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Apply the chosen app theme before the layout is built.
+        applyNightMode(uiPrefs.getInt("app_theme", 0))
         super.onCreate(savedInstanceState)
 
         // Edge-to-edge: no colored strip at the top, the drop shapes reach under the status bar.
@@ -682,24 +898,9 @@ class SettingsActivity : AppCompatActivity() {
         }
         loadSchedule(store.scheduleText)
 
-        // Page 3: info
+        // Page 3: info, in cards
         val (p3, c3) = page()
-        val info = card(c3, R.string.s_nav_info, R.drawable.ic_nav_info)
-        body(info, R.string.s_info_howto)
-        body(info, R.string.s_info_battery)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
-        ) {
-            val exact = pill(R.string.s_exact, false)
-            exact.setOnClickListener {
-                startActivity(
-                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
-                )
-            }
-            val lp = LinearLayout.LayoutParams(MATCH, WRAP)
-            lp.topMargin = px(8)
-            info.addView(exact, lp)
-        }
+        buildInfoPage(c3)
 
         val pages = listOf(p0, p1, p2, p3)
         for ((i, p) in pages.withIndex()) {
@@ -738,7 +939,7 @@ class SettingsActivity : AppCompatActivity() {
         bottom.addView(navCard, navLp)
         root.addView(bottom)
 
-        // Palette tab on the right edge: jumps to the style card.
+        // Palette tab on the right edge: opens the app theme choice.
         val tab = MaterialCardView(this)
         tab.radius = px(20).toFloat()
         tab.cardElevation = px(2).toFloat()
@@ -748,10 +949,7 @@ class SettingsActivity : AppCompatActivity() {
         tabIcon.setColorFilter(primary())
         tabIcon.setPadding(px(10), px(10), px(10), px(10))
         tab.addView(tabIcon, FrameLayout.LayoutParams(px(44), px(56)))
-        tab.setOnClickListener {
-            nav.selectedItemId = 1
-            p0.smoothScrollTo(0, 0)
-        }
+        tab.setOnClickListener { showThemeDialog() }
         val tabLp = FrameLayout.LayoutParams(px(44), px(56), Gravity.END or Gravity.CENTER_VERTICAL)
         outer.addView(tab, tabLp)
 
