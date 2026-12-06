@@ -20,6 +20,15 @@
         android:scaleType="fitEnd"
         android:visibility="gone" />
 
+    <!-- Colour layer: the crab keeps its own colours here (no tint is applied to this view). -->
+    <ImageView
+        android:id="@+id/artColor"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitEnd"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/inner"
         android:layout_width="match_parent"
