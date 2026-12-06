@@ -164,6 +164,12 @@ open class ScheduleWidget : AppWidgetProvider() {
             return h >= 22 || h < 7
         }
 
+        /** After the last lesson of the day, or when there are no lessons: the reminders section is shown. */
+        private fun isAfterSchool(label: String): Boolean {
+            val l = label.lowercase()
+            return l.contains("окончен") || l.contains("нет") || l.contains("пуст")
+        }
+
         /**
          * Pose of the crab, from the state shown in the label and the lesson name in the title.
          * Monday before the first lesson: the crab holds flowers ("new week").
@@ -340,6 +346,21 @@ open class ScheduleWidget : AppWidgetProvider() {
                 rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (cdEnd - nowMs), null, true)
             } else {
                 rv.setViewVisibility(R.id.cdRow, View.GONE)
+            }
+
+            // After-school reminders: shown after the last lesson; tapping them opens the editor.
+            val reminders = Reminders.load(ctx)
+            if (isAfterSchool(m.label) && reminders.isNotEmpty() && !tiny) {
+                val shown = reminders.take(3).joinToString("\n") { "• $it" }
+                text(R.id.reminders, "📌 " + shown, fg, if (small) 11f else 13f)
+                rv.setViewVisibility(R.id.reminders, View.VISIBLE)
+                val edit = PendingIntent.getActivity(
+                    ctx, id + 1000, Intent(ctx, ReminderActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                rv.setOnClickPendingIntent(R.id.reminders, edit)
+            } else {
+                rv.setViewVisibility(R.id.reminders, View.GONE)
             }
 
             val rowIds = intArrayOf(R.id.r1, R.id.r2, R.id.r3, R.id.r4, R.id.r5)
