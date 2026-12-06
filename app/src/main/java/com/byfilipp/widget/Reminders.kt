@@ -25,20 +25,26 @@ object Reminders {
         "пятниц" to 5, "суббот" to 6, "воскресен" to 7,
     )
 
-    fun load(ctx: Context): List<Task> =
+    /** Raw lines, with their "[x]" / "[ ]" marks: the text the settings screen edits. */
+    fun load(ctx: Context): List<String> =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, "").orEmpty()
             .lines()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .map { parse(it) }
 
-    fun save(ctx: Context, tasks: List<Task>) {
+    /** Saves raw lines (the settings screen). Marks are kept as they are written. */
+    fun save(ctx: Context, lines: List<String>) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY, tasks.filter { it.text.isNotBlank() }.joinToString("\n") { format(it) })
+            .putString(KEY, lines.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n"))
             .apply()
     }
+
+    fun loadTasks(ctx: Context): List<Task> = load(ctx).map { parse(it) }
+
+    fun saveTasks(ctx: Context, tasks: List<Task>) =
+        save(ctx, tasks.filter { it.text.isNotBlank() }.map { format(it) })
 
     fun parse(line: String): Task {
         val l = line.trim()
@@ -79,7 +85,7 @@ object Reminders {
         return dt.toInstant().toEpochMilli()
     }
 
-    /** Short label for a deadline, like "чт 12:33". */
+    /** Short label for a deadline, like "до чт 12:33". */
     fun label(deadlineMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         "до " + Instant.ofEpochMilli(deadlineMs).atZone(zone)
             .format(DateTimeFormatter.ofPattern("EE HH:mm", Locale("ru")))
