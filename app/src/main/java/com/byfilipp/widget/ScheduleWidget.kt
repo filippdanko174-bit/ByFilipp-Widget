@@ -156,6 +156,22 @@ open class ScheduleWidget : AppWidgetProvider() {
         }
 
         /**
+         * Pose of the crab, from the state shown in the label:
+         * a lesson now: working; a break: leaning on the widget; before the first lesson: sitting;
+         * the day is over or there are no lessons: waving; otherwise the standing pose.
+         */
+        private fun crabPose(label: String): Int {
+            val l = label.lowercase()
+            return when {
+                l.contains("сейчас") || l.contains("now") -> R.drawable.art_crab_study
+                l.contains("перемен") || l.contains("break") -> R.drawable.art_crab_lean
+                l.contains("дальше") || l.contains("next") -> R.drawable.art_crab_rest
+                l.contains("окончен") || l.contains("нет") || l.contains("пуст") -> R.drawable.art_crab_wave
+                else -> R.drawable.art_burst
+            }
+        }
+
+        /**
          * Bright gradient background, Duolingo-style: the accent color, lighter at the top and
          * a little deeper at the bottom, with a soft highlight in the corner.
          * The corner size follows the style's radius.
@@ -221,11 +237,11 @@ open class ScheduleWidget : AppWidgetProvider() {
             rv.setImageViewBitmap(R.id.bg, gradientBackground(accent, style.radius))
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha.coerceIn(0, 100) * 255 / 100)
 
-            // Picture layer. The crab (style "Claude") is the mascot: white and clearly visible.
-            // Other patterns stay a faint texture. Both follow the opacity slider too.
+            // Picture layer. The crab (style "Claude") changes its pose with the state of the lesson;
+            // other patterns stay a faint texture. Both follow the opacity slider.
             val crab = style.art == 1
             val artRes = when (style.art) {
-                1 -> R.drawable.art_burst
+                1 -> crabPose(m.label)
                 2 -> R.drawable.art_dots
                 else -> 0
             }
