@@ -1,13 +1,19 @@
-<!-- ByFilipp Widget README --><div align="center">  <img src="https://img.shields.io/badge/ByFilipp-Widget-7C4DFF?style=for-the-badge&logo=android&logoColor=white" alt="ByFilipp Widget" />  <h1>ByFilipp Widget</h1>  <p><b>Твоё расписание. Твой стиль. Твой домашний экран.</b></p>  <p>
-    <img src="https://img.shields.io/badge/Version-1.0.180-7C4DFF?style=flat-square" alt="Version 1.0.180" />
-    <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android" />
-  </p>  <p>
-    <a href="https://github.com/filippdanko174-bit/ByFilipp-Widget/releases">⬇️ Скачать</a>
-    ·
-    <a href="https://github.com/filippdanko174-bit/ByFilipp-Widget/releases">История обновлений</a>
-    ·
-    <a href="https://github.com/filippdanko174-bit/ByFilipp-Widget/issues">Сообщить об ошибке</a>
-  </p></div>---
+ByFilipp Widget
+
+<p align="center">
+  <img src="https://img.shields.io/badge/ByFilipp-Widget-7C4DFF?style=for-the-badge&logo=android&logoColor=white" alt="ByFilipp Widget" />
+</p><h1 align="center">ByFilipp Widget</h1><p align="center">
+  <b>Твоё расписание. Твой стиль. Твой домашний экран.</b>
+</p><p align="center">
+  <img src="https://img.shields.io/badge/Version-1.0.180-7C4DFF?style=flat-square" alt="Version 1.0.180" />
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android" />
+</p><p align="center">
+  <a href="https://github.com/filippdanko174-bit/ByFilipp-Widget/releases">⬇️ Скачать</a>
+  ·
+  <a href="https://github.com/filippdanko174-bit/ByFilipp-Widget/releases">История обновлений</a>
+  ·
+  <a href="https://github.com/filippdanko174-bit/ByFilipp-Widget/issues">Сообщить об ошибке</a>
+</p>---
 
 🦀 Что такое ByFilipp Widget?
 
@@ -99,10 +105,10 @@ GitHub: "@filippdanko174-bit" (https://github.com/filippdanko174-bit)
 
 ---
 
-<div align="center"><b>ByFilipp Widget</b>
-
-Сделай свой учебный день удобнее 🦀
-
-<sub>Made with ❤️ by ByFilipp</sub>
-
-</div>
+<p align="center">
+  <b>ByFilipp Widget</b>
+  <br/>
+  Сделай свой учебный день удобнее 🦀
+  <br/>
+  <sub>Made with ❤️ by ByFilipp</sub>
+</p>
