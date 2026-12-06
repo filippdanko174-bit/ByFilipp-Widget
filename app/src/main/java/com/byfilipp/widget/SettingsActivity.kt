@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
-import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -31,22 +30,20 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating bottom navigation. The palette tab opens the theme choice. The schedule is one column:
- * a card per day with numbered lessons. Launched without a widget id it edits the defaults (id 0).
+ * floating glass navigation capsule. The palette tab opens the theme choice. The schedule is one
+ * column: a card per day with numbered lessons. Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -392,7 +389,7 @@ class SettingsActivity : AppCompatActivity() {
         val chips = LinearLayout(this)
         chips.orientation = LinearLayout.HORIZONTAL
         chips.addView(chip("ByFilipp", true))
-        val sp = android.view.View(this)
+        val sp = View(this)
         chips.addView(sp, LinearLayout.LayoutParams(px(8), 1))
         chips.addView(chip("Schedule", false))
         hc.addView(chips)
@@ -908,7 +905,7 @@ class SettingsActivity : AppCompatActivity() {
             frame.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
-        // Bottom: save button + floating navigation
+        // Bottom: save button + floating glass navigation capsule.
         val bottom = LinearLayout(this)
         bottom.orientation = LinearLayout.VERTICAL
         bottom.setPadding(px(16), px(4), px(16), px(16))
@@ -916,27 +913,18 @@ class SettingsActivity : AppCompatActivity() {
         val save = pill(R.string.s_save, true)
         bottom.addView(save, LinearLayout.LayoutParams(MATCH, px(56)))
 
-        val navCard = MaterialCardView(this)
-        navCard.radius = px(32).toFloat()
-        navCard.cardElevation = px(6).toFloat()
-        navCard.setCardBackgroundColor(container())
-        val nav = BottomNavigationView(this)
-        nav.setBackgroundColor(Color.TRANSPARENT)
-        nav.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
-        nav.menu.add(Menu.NONE, 1, Menu.NONE, R.string.s_widget).setIcon(R.drawable.ic_nav_widget)
-        nav.menu.add(Menu.NONE, 2, Menu.NONE, R.string.s_nav_bells).setIcon(R.drawable.ic_nav_bell)
-        nav.menu.add(Menu.NONE, 3, Menu.NONE, R.string.s_schedule_title).setIcon(R.drawable.ic_nav_calendar)
-        nav.menu.add(Menu.NONE, 4, Menu.NONE, R.string.s_nav_info).setIcon(R.drawable.ic_nav_info)
-        nav.setOnItemSelectedListener { item ->
+        val nav = FloatingNav(
+            this,
+            listOf("Виджет", "Звонки", "Расписание", "Инфо"),
+            listOf(R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar, R.drawable.ic_nav_info),
+        ) { idx ->
             for ((i, p) in pages.withIndex()) {
-                p.visibility = if (i == item.itemId - 1) View.VISIBLE else View.GONE
+                p.visibility = if (i == idx) View.VISIBLE else View.GONE
             }
-            true
         }
-        navCard.addView(nav, ViewGroup.LayoutParams(MATCH, WRAP))
         val navLp = LinearLayout.LayoutParams(MATCH, WRAP)
         navLp.topMargin = px(10)
-        bottom.addView(navCard, navLp)
+        bottom.addView(nav, navLp)
         root.addView(bottom)
 
         // Palette tab on the right edge: opens the app theme choice.
@@ -960,7 +948,7 @@ class SettingsActivity : AppCompatActivity() {
             val (sat, e3) = satSec.collect("Суббота")
             val err = listOf(e1, e2, e3).firstOrNull { it.isNotEmpty() }
             if (err != null) {
-                nav.selectedItemId = 2
+                nav.select(1, true)
                 Toast.makeText(this, err, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
@@ -970,7 +958,7 @@ class SettingsActivity : AppCompatActivity() {
                 Parse.schedule(schedText)
                 Parse.bellsMap(bellsText)
             } catch (e: IllegalArgumentException) {
-                nav.selectedItemId = 3
+                nav.select(2, true)
                 Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
