@@ -90,7 +90,7 @@ object Planner {
                 val end = at(today, bells[idx].end)
                 return Model(
                     header, ctx.getString(R.string.lbl_now, idx + 1, n), ls[idx].subject,
-                    encourage(ls[idx], bells[idx], cfg, doneToday, n) ?: sub(ls[idx], bells[idx]),
+                    encourage(n, doneToday) ?: sub(ls[idx], bells[idx]),
                     ctx.getString(R.string.cd_ends), end,
                     rows(ls, bells, idx + 1, n), minOf(end, midnight),
                 )
@@ -102,14 +102,14 @@ object Planner {
                 else ctx.getString(R.string.lbl_next, idx + 1, n)
                 return Model(
                     header, label, ls[idx].subject,
-                    encourage(ls[idx], bells[idx], cfg, doneToday, n) ?: sub(ls[idx], bells[idx]),
+                    encourage(n, doneToday) ?: sub(ls[idx], bells[idx]),
                     ctx.getString(R.string.cd_starts), start,
                     rows(ls, bells, idx + 1, n), minOf(start, midnight),
                 )
             }
         }
 
-        // DONE: today's lessons are over (or there were none); show the next school day.
+        // DONE: today's lessons are over, or there were none. Show the next school day.
         val todayHadLessons = n > 0
         for (k in 1..7) {
             val d = today.plusDays(k.toLong())
@@ -119,21 +119,33 @@ object Planner {
             if (n2 > 0) {
                 val dayName = if (k == 1) ctx.getString(R.string.lbl_tomorrow)
                 else d.dayOfWeek.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase(loc) }
-                // Lessons finished today: say so, and name the next day.
-                val label = if (todayHadLessons) ctx.getString(R.string.lbl_done_next, dayName) else dayName
-                val note = if (todayHadLessons) doneNote(today, sched, bellsByDay, nowMs, doneToday, n) else null
-                return Model(
-                    header, label, l2[0].subject,
-                    note ?: sub(l2[0], b2[0]),
-                    null, null, rows(l2, b2, 1, n2), midnight,
-                )
+                return if (todayHadLessons) {
+                    // Lessons finished today: say so, name the next day, and show the day's progress.
+                    Model(
+                        header, ctx.getString(R.string.lbl_done_next, dayName), l2[0].subject,
+                        doneNote(today, sched, bellsByDay, nowMs, doneToday, n) ?: sub(l2[0], b2[0]),
+                        null, null, rows(l2, b2, 1, n2), midnight,
+                    )
+                } else {
+                    // No lessons today: a calm card with the start of the next lesson.
+                    Model(
+                        header, "Сегодня нет уроков", l2[0].subject,
+                        "$dayName · первый урок ${hm(b2[0].start)}",
+                        null, null, rows(l2, b2, 1, n2), midnight,
+                    )
+                }
             }
         }
-        return Model(header, ctx.getString(R.string.lbl_none), "", "", null, null, emptyList(), midnight)
+        // Nothing in the schedule at all: point the user to the settings.
+        return Model(
+            header, "Нет расписания", "Добавь уроки",
+            "Открой настройки и заполни расписание и звонки",
+            null, null, emptyList(), midnight,
+        )
     }
 
-    /** Encouragement line while lessons are going on: "Ты продержался 5/7 уроков". Null if nothing to say. */
-    private fun encourage(l: Lesson, s: Slot, cfg: WidgetCfg, done: Int, n: Int): String? {
+    /** Encouragement line while lessons are going on: "Ты продержался 5/7 уроков". */
+    private fun encourage(n: Int, done: Int): String? {
         if (n == 0) return null
         return if (done == 0) "Сегодня $n уроков, держись" else "Ты продержался $done/$n уроков"
     }
@@ -162,10 +174,8 @@ object Planner {
                 else -> 0
             }
         }
-        // Count only up to today: a week that is still going must not claim the whole week yet.
-        val weekFinishedToday = weekDone == weekTotal && weekTotal > 0
-        val lastDayOfWeek = today.dayOfWeek.value >= 6 || weekFinishedToday
-        return if (weekFinishedToday && lastDayOfWeek) {
+        val weekFinished = weekDone == weekTotal && weekTotal > 0
+        return if (weekFinished) {
             "Ты продержался всю неделю: $weekDone/$weekTotal уроков"
         } else {
             "Ты продержался все уроки: $doneToday/$nToday"
