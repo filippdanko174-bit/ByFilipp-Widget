@@ -216,12 +216,13 @@ open class ScheduleWidget : AppWidgetProvider() {
             // Very short widgets drop the date row to keep the lessons visible.
             val showHeader = cfg.header && !(small && hDp < 130) && !tiny
 
-            // Bright, almost opaque gradient background drawn as a bitmap.
+            // Bright gradient background drawn as a bitmap. The opacity slider sets the whole widget's
+            // opacity: 100% is solid, lower values let the wallpaper show through.
             rv.setImageViewBitmap(R.id.bg, gradientBackground(accent, style.radius))
-            rv.setInt(R.id.bg, "setImageAlpha", maxOf(cfg.alpha, 92) * 255 / 100)
+            rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha.coerceIn(0, 100) * 255 / 100)
 
             // Picture layer. The crab (style "Claude") is the mascot: white and clearly visible.
-            // Other patterns stay a faint texture.
+            // Other patterns stay a faint texture. Both follow the opacity slider too.
             val crab = style.art == 1
             val artRes = when (style.art) {
                 1 -> R.drawable.art_burst
@@ -231,8 +232,8 @@ open class ScheduleWidget : AppWidgetProvider() {
             if (artRes != 0) {
                 rv.setImageViewResource(R.id.art, artRes)
                 rv.setInt(R.id.art, "setColorFilter", if (crab) 0xFFFFFFFF.toInt() else fg)
-                val artAlpha = if (crab) 70 + cfg.alpha * 30 / 100 else 50 * cfg.alpha / 100
-                rv.setInt(R.id.art, "setImageAlpha", artAlpha.coerceIn(0, 100) * 255 / 100)
+                val artAlpha = if (crab) cfg.alpha.coerceIn(0, 100) else 50 * cfg.alpha.coerceIn(0, 100) / 100
+                rv.setInt(R.id.art, "setImageAlpha", artAlpha * 255 / 100)
                 rv.setViewVisibility(R.id.art, View.VISIBLE)
             } else {
                 rv.setViewVisibility(R.id.art, View.GONE)
