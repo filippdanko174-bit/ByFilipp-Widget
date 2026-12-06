@@ -42,9 +42,9 @@ import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating navigation capsule with page slides. The palette tab opens the theme choice.
- * The schedule is one column: a card per day with numbered lessons.
- * Launched without a widget id it edits the defaults (id 0).
+ * floating glass navigation capsule with page slides. The palette tab opens the theme choice.
+ * The schedule is one column: a card per day with numbered lessons. The last tab holds the
+ * after-school reminders. Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -140,6 +140,14 @@ class SettingsActivity : AppCompatActivity() {
         t.textSize = 13f
         t.setTextColor(variant())
         t.setPadding(0, px(4), 0, px(4))
+        parent.addView(t)
+    }
+
+    private fun body(parent: LinearLayout, textRes: Int) {
+        val t = TextView(this)
+        t.setText(textRes)
+        t.textSize = 15f
+        t.setPadding(0, px(6), 0, px(6))
         parent.addView(t)
     }
 
@@ -450,12 +458,25 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun body(parent: LinearLayout, textRes: Int) {
-        val t = TextView(this)
-        t.setText(textRes)
-        t.textSize = 15f
-        t.setPadding(0, px(6), 0, px(6))
-        parent.addView(t)
+    // ---------- Reminders page: after-school tasks, one per line ----------
+
+    private fun buildRemindersPage(page: LinearLayout) {
+        val card = card(page, R.string.s_nav_reminders, R.drawable.ic_nav_note)
+        hint(card, "Что нужно сделать или исправить после школы. Одна задача в строке. " +
+            "На виджете показываются после последнего урока.")
+        val field = textField("Задачи", Reminders.load(this).joinToString("\n"), true)
+        val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+        lp.topMargin = px(10)
+        card.addView(field, lp)
+        val save = pill(R.string.s_save, true)
+        save.setOnClickListener {
+            Reminders.save(this, fieldText(field).lines())
+            ScheduleWidget.updateAll(this)
+            Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
+        }
+        val lps = LinearLayout.LayoutParams(MATCH, WRAP)
+        lps.topMargin = px(10)
+        card.addView(save, lps)
     }
 
     // ---------- Styles ----------
@@ -900,7 +921,11 @@ class SettingsActivity : AppCompatActivity() {
         val (p3, c3) = page()
         buildInfoPage(c3)
 
-        val pages = listOf(p0, p1, p2, p3)
+        // Page 4: after-school reminders
+        val (p4, c4) = page()
+        buildRemindersPage(c4)
+
+        val pages = listOf(p0, p1, p2, p3, p4)
         for (p in pages) {
             frame.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         }
@@ -915,8 +940,11 @@ class SettingsActivity : AppCompatActivity() {
 
         val nav = FloatingNav(
             this,
-            listOf("Виджет", "Звонки", "Расписание", "Инфо"),
-            listOf(R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar, R.drawable.ic_nav_info),
+            listOf("Виджет", "Звонки", "Расписание", "Инфо", "Напоминания"),
+            listOf(
+                R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar,
+                R.drawable.ic_nav_info, R.drawable.ic_nav_note,
+            ),
         ) { }
         nav.attachPages(pages)
         val navLp = LinearLayout.LayoutParams(MATCH, WRAP)
