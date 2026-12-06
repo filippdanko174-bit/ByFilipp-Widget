@@ -5,10 +5,11 @@
     android:viewportWidth="1024"
     android:viewportHeight="614"
     android:tint="#FFFFFFFF">
-    <!-- Claude Code pixel crab. Body is clockwise, eyes counter-clockwise so they are cut out. -->
+    <!-- Claude Code pixel crab: body and arms, four separate legs, eyes cut out.
+         Body is clockwise, eyes counter-clockwise so they are cut out. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M420,125 H595 V283 H420 Z
+        android:pathData="M420,125 H595 V200 H420 Z
             M380,165 H435 V200 H380 Z
             M580,165 H635 V200 H580 Z
             M420,200 H440 V283 H420 Z
