@@ -1,26 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="240dp"
-    android:height="144dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="614"
-    android:tint="#FFFFFFFF">
-    <!-- Social studies: the crab holds a building above its left hand. Windows are holes. -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M420,125 H595 V200 H420 Z
-            M380,125 H420 V170 H380 Z
-            M595,125 H635 V170 H595 Z
-            M420,200 H440 V283 H420 Z
-            M465,200 H487 V283 H465 Z
-            M532,200 H552 V283 H532 Z
-            M575,200 H595 V283 H575 Z
-            M443,143 V163 H463 V143 Z
-            M550,143 V163 H570 V143 Z
-            M300,10 L340,35 H260 Z
-            M270,35 H330 V110 H270 Z
-            M283,50 V62 H297 V50 Z
-            M303,50 V62 H317 V50 Z
-            M283,80 V92 H297 V80 Z
-            M303,80 V92 H317 V80 Z" />
+    android:height="194dp"
+    android:viewportWidth="520"
+    android:viewportHeight="420">
+    <!-- Social studies: the crab holds a building above its left hand. Windows are lit. -->
+    <group
+        android:translateX="-247"
+        android:translateY="60">
+        <path
+            android:fillColor="#FFD97757"
+            android:pathData="M420,125 H595 V200 H420 Z
+                M380,125 H420 V170 H380 Z
+                M595,125 H635 V170 H595 Z" />
+        <path
+            android:fillColor="#FFB85C40"
+            android:pathData="M420,200 H440 V283 H420 Z
+                M465,200 H487 V283 H465 Z
+                M532,200 H552 V283 H532 Z
+                M575,200 H595 V283 H575 Z" />
+        <path
+            android:fillColor="#FF1C1C1E"
+            android:pathData="M443,143 V163 H463 V143 Z
+                M550,143 V163 H570 V143 Z" />
+        <path
+            android:fillColor="#FFE57373"
+            android:pathData="M300,10 L340,35 H260 Z" />
+        <path
+            android:fillColor="#FFB0BEC5"
+            android:pathData="M270,35 H330 V110 H270 Z" />
+        <path
+            android:fillColor="#FFFFF59D"
+            android:pathData="M283,50 V62 H297 V50 Z
+                M303,50 V62 H317 V50 Z
+                M283,80 V92 H297 V80 Z
+                M303,80 V92 H317 V80 Z" />
+    </group>
 </vector>
