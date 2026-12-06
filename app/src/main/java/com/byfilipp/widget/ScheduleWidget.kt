@@ -161,7 +161,8 @@ open class ScheduleWidget : AppWidgetProvider() {
          * PE: whistle; chemistry, biology: flask; literature, history, Russian, English: book;
          * geography: globe; math (algebra, geometry, probability and statistics): set square;
          * informatics: keyboard; music: note; art: paintbrush; technology and labour: hammer;
-         * life safety: gas mask; social studies: building; "Russia - my horizons": flag.
+         * life safety: gas mask; social studies: building; "Russia - my horizons" and
+         * "Conversations about what matters": flag.
          * Any other lesson: the arms-up pose.
          * A break: leaning on the widget; before the first lesson: sitting;
          * the day is over or there are no lessons: waving; otherwise the standing pose.
@@ -185,7 +186,8 @@ open class ScheduleWidget : AppWidgetProvider() {
                     t.contains("труд") || t.contains("технолог") -> R.drawable.art_crab_hammer
                     t.contains("обж") || t.contains("безопасн") -> R.drawable.art_crab_gasmask
                     t.contains("обществ") -> R.drawable.art_crab_building
-                    t.contains("россия") || t.contains("горизонт") -> R.drawable.art_crab_flag
+                    t.contains("россия") || t.contains("горизонт") || t.contains("разговор") ->
+                        R.drawable.art_crab_flag
                     else -> R.drawable.art_crab_study
                 }
                 l.contains("перемен") || l.contains("break") -> R.drawable.art_crab_lean
