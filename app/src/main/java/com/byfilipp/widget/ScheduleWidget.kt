@@ -280,22 +280,30 @@ open class ScheduleWidget : AppWidgetProvider() {
             rv.setImageViewBitmap(R.id.bg, gradientBackground(accent, style.radius, isNight()))
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha.coerceIn(0, 100) * 255 / 100)
 
-            // Picture layer. The crab (style "Claude") changes its pose and its item with the lesson;
-            // other patterns stay a faint texture. Both follow the opacity slider.
+            // Picture layer. The crab (style "Claude") is drawn in its own colour layer, without any
+            // tint, so its colours show. Other patterns go to the tinted layer as a faint texture.
+            // Both follow the opacity slider.
             val crab = style.art == 1
-            val artRes = when (style.art) {
-                1 -> crabPose(m.label, m.title, monday)
+            val crabRes = if (crab) crabPose(m.label, m.title, monday) else 0
+            val patternRes = when (style.art) {
                 2 -> R.drawable.art_dots
                 else -> 0
             }
-            if (artRes != 0) {
-                rv.setImageViewResource(R.id.art, artRes)
-                rv.setInt(R.id.art, "setColorFilter", if (crab) 0xFFFFFFFF.toInt() else fg)
-                val artAlpha = if (crab) cfg.alpha.coerceIn(0, 100) else 50 * cfg.alpha.coerceIn(0, 100) / 100
-                rv.setInt(R.id.art, "setImageAlpha", artAlpha * 255 / 100)
-                rv.setViewVisibility(R.id.art, View.VISIBLE)
-            } else {
+            if (crab) {
+                rv.setImageViewResource(R.id.artColor, crabRes)
+                rv.setInt(R.id.artColor, "setImageAlpha", cfg.alpha.coerceIn(0, 100) * 255 / 100)
+                rv.setViewVisibility(R.id.artColor, View.VISIBLE)
                 rv.setViewVisibility(R.id.art, View.GONE)
+            } else {
+                rv.setViewVisibility(R.id.artColor, View.GONE)
+                if (patternRes != 0) {
+                    rv.setImageViewResource(R.id.art, patternRes)
+                    rv.setInt(R.id.art, "setColorFilter", fg)
+                    rv.setInt(R.id.art, "setImageAlpha", 50 * cfg.alpha.coerceIn(0, 100) / 100 * 255 / 100)
+                    rv.setViewVisibility(R.id.art, View.VISIBLE)
+                } else {
+                    rv.setViewVisibility(R.id.art, View.GONE)
+                }
             }
 
             fun text(viewId: Int, s: String, color: Int, baseSp: Float) {
