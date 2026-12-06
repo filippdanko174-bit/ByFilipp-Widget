@@ -1,20 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="240dp"
-    android:height="144dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="614"
-    android:tint="#FFFFFFFF">
-    <!-- Crab before the first lesson: sitting low, arms resting at its sides. -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M420,190 H595 V270 H420 Z
-            M380,205 H420 V240 H380 Z
-            M595,205 H635 V240 H595 Z
-            M420,270 H440 V330 H420 Z
-            M465,270 H487 V330 H465 Z
-            M532,270 H552 V330 H532 Z
-            M575,270 H595 V330 H575 Z
-            M443,208 V228 H463 V208 Z
-            M550,208 V228 H570 V208 Z" />
+    android:height="194dp"
+    android:viewportWidth="520"
+    android:viewportHeight="420">
+    <!-- Crab before the first lesson: sitting low, arms at its sides. -->
+    <group
+        android:translateX="-247"
+        android:translateY="60">
+        <path
+            android:fillColor="#FFD97757"
+            android:pathData="M420,190 H595 V270 H420 Z
+                M380,205 H420 V240 H380 Z
+                M595,205 H635 V240 H595 Z" />
+        <path
+            android:fillColor="#FFB85C40"
+            android:pathData="M420,270 H440 V330 H420 Z
+                M465,270 H487 V330 H465 Z
+                M532,270 H552 V330 H532 Z
+                M575,270 H595 V330 H575 Z" />
+        <path
+            android:fillColor="#FF1C1C1E"
+            android:pathData="M443,208 V228 H463 V208 Z
+                M550,208 V228 H570 V208 Z" />
+    </group>
 </vector>
