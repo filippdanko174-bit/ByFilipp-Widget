@@ -45,7 +45,9 @@ object Planner {
         fun hm(m: Int): String = String.format(Locale.ROOT, "%02d:%02d", m / 60, m % 60)
 
         val midnight = at(today.plusDays(1), 0)
-        val header = today.format(DateTimeFormatter.ofPattern("EEE, d MMM", loc))
+        // Header: the date and the school-week counter (Mon..Sat, so Sunday counts as the last day).
+        val weekIdx = minOf(today.dayOfWeek.value, 6)
+        val header = today.format(DateTimeFormatter.ofPattern("EEE, d MMM", loc)) + " · Неделя $weekIdx/6"
 
         fun sub(l: Lesson, s: Slot): String = buildString {
             if (cfg.times) append(hm(s.start)).append("–").append(hm(s.end))
@@ -120,10 +122,12 @@ object Planner {
                 val dayName = if (k == 1) ctx.getString(R.string.lbl_tomorrow)
                 else d.dayOfWeek.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase(loc) }
                 return if (todayHadLessons) {
-                    // Lessons finished today: say so, name the next day, and show the day's progress.
+                    // Lessons finished today: the end time, the encouragement and the next day.
+                    val endLine = "Конец в ${hm(bells[n - 1].end)}"
+                    val note = doneNote(today, sched, bellsByDay, doneToday, n)
                     Model(
                         header, ctx.getString(R.string.lbl_done_next, dayName), l2[0].subject,
-                        doneNote(today, sched, bellsByDay, nowMs, doneToday, n) ?: sub(l2[0], b2[0]),
+                        "$endLine · $note",
                         null, null, rows(l2, b2, 1, n2), midnight,
                     )
                 } else {
@@ -155,11 +159,9 @@ object Planner {
         today: LocalDate,
         sched: Map<Int, List<Lesson>>,
         bellsByDay: Map<Int, List<Slot>>,
-        nowMs: Long,
         doneToday: Int,
         nToday: Int,
-    ): String? {
-        if (nToday == 0) return null
+    ): String {
         // The week runs Monday..Saturday; count lessons up to today.
         val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
         var weekTotal = 0
@@ -176,7 +178,7 @@ object Planner {
         }
         val weekFinished = weekDone == weekTotal && weekTotal > 0
         return if (weekFinished) {
-            "Ты продержался всю неделю: $weekDone/$weekTotal уроков"
+            "Ты продержался всю неделю: $weekDone/$weekTotal"
         } else {
             "Ты продержался все уроки: $doneToday/$nToday"
         }
