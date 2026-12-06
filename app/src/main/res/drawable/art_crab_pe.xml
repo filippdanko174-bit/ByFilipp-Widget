@@ -1,22 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="240dp"
-    android:height="144dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="614"
-    android:tint="#FFFFFFFF">
-    <!-- PE lesson: the crab holds a referee's whistle above its left hand. -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M420,125 H595 V200 H420 Z
-            M380,125 H420 V170 H380 Z
-            M595,125 H635 V170 H595 Z
-            M420,200 H440 V283 H420 Z
-            M465,200 H487 V283 H465 Z
-            M532,200 H552 V283 H532 Z
-            M575,200 H595 V283 H575 Z
-            M443,143 V163 H463 V143 Z
-            M550,143 V163 H570 V143 Z
-            M330,90 H392 V112 H330 Z
-            M300,101 m-22,0 a22,22 0 1 0 44,0 a22,22 0 1 0 -44,0 Z" />
+    android:height="194dp"
+    android:viewportWidth="520"
+    android:viewportHeight="420">
+    <!-- PE: the crab holds a whistle above its left hand. -->
+    <group
+        android:translateX="-247"
+        android:translateY="60">
+        <path
+            android:fillColor="#FFD97757"
+            android:pathData="M420,125 H595 V200 H420 Z
+                M380,125 H420 V170 H380 Z
+                M595,125 H635 V170 H595 Z" />
+        <path
+            android:fillColor="#FFB85C40"
+            android:pathData="M420,200 H440 V283 H420 Z
+                M465,200 H487 V283 H465 Z
+                M532,200 H552 V283 H532 Z
+                M575,200 H595 V283 H575 Z" />
+        <path
+            android:fillColor="#FF1C1C1E"
+            android:pathData="M443,143 V163 H463 V143 Z
+                M550,143 V163 H570 V143 Z" />
+        <path
+            android:fillColor="#FF9E9E9E"
+            android:pathData="M330,90 H392 V112 H330 Z" />
+        <path
+            android:fillColor="#FFFFC107"
+            android:pathData="M300,101 m-22,0 a22,22 0 1 0 44,0 a22,22 0 1 0 -44,0 Z" />
+    </group>
 </vector>
