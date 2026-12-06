@@ -1,20 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="240dp"
-    android:height="144dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="614"
-    android:tint="#FFFFFFFF">
-    <!-- Crab on a break: one arm stretched to the right edge of the widget, leaning on it. -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M420,125 H595 V200 H420 Z
-            M380,165 H435 V200 H380 Z
-            M595,165 H1024 V200 H595 Z
-            M420,200 H440 V283 H420 Z
-            M465,200 H487 V283 H465 Z
-            M532,200 H552 V283 H532 Z
-            M575,200 H595 V283 H575 Z
-            M443,143 V163 H463 V143 Z
-            M550,143 V163 H570 V143 Z" />
+    android:height="194dp"
+    android:viewportWidth="520"
+    android:viewportHeight="420">
+    <!-- Crab on a break: one arm stretched to the right edge, leaning on the widget. -->
+    <group
+        android:translateX="-247"
+        android:translateY="60">
+        <path
+            android:fillColor="#FFD97757"
+            android:pathData="M420,125 H595 V200 H420 Z
+                M380,165 H435 V200 H380 Z
+                M595,165 H1024 V200 H595 Z" />
+        <path
+            android:fillColor="#FFB85C40"
+            android:pathData="M420,200 H440 V283 H420 Z
+                M465,200 H487 V283 H465 Z
+                M532,200 H552 V283 H532 Z
+                M575,200 H595 V283 H575 Z" />
+        <path
+            android:fillColor="#FF1C1C1E"
+            android:pathData="M443,143 V163 H463 V143 Z
+                M550,143 V163 H570 V143 Z" />
+    </group>
 </vector>
