@@ -156,14 +156,24 @@ open class ScheduleWidget : AppWidgetProvider() {
         }
 
         /**
-         * Pose of the crab, from the state shown in the label:
-         * a lesson now: working; a break: leaning on the widget; before the first lesson: sitting;
+         * Pose of the crab, from the state shown in the label and the lesson name in the title:
+         * during a lesson it holds the item of that subject (whistle for PE, flask for chemistry and
+         * biology, book for the languages and humanities, globe for geography), otherwise the arms-up pose;
+         * a break: leaning on the widget; before the first lesson: sitting;
          * the day is over or there are no lessons: waving; otherwise the standing pose.
          */
-        private fun crabPose(label: String): Int {
+        private fun crabPose(label: String, title: String): Int {
             val l = label.lowercase()
+            val t = title.lowercase()
             return when {
-                l.contains("сейчас") || l.contains("now") -> R.drawable.art_crab_study
+                l.contains("сейчас") || l.contains("now") -> when {
+                    t.contains("физкульт") || t.contains("физра") -> R.drawable.art_crab_pe
+                    t.contains("хим") || t.contains("биолог") -> R.drawable.art_crab_chem
+                    t.contains("литер") || t.contains("истор") || t.contains("русск") ||
+                        t.contains("англ") || t.contains("иностр") -> R.drawable.art_crab_book
+                    t.contains("геогр") -> R.drawable.art_crab_globe
+                    else -> R.drawable.art_crab_study
+                }
                 l.contains("перемен") || l.contains("break") -> R.drawable.art_crab_lean
                 l.contains("дальше") || l.contains("next") -> R.drawable.art_crab_rest
                 l.contains("окончен") || l.contains("нет") || l.contains("пуст") -> R.drawable.art_crab_wave
@@ -237,11 +247,11 @@ open class ScheduleWidget : AppWidgetProvider() {
             rv.setImageViewBitmap(R.id.bg, gradientBackground(accent, style.radius))
             rv.setInt(R.id.bg, "setImageAlpha", cfg.alpha.coerceIn(0, 100) * 255 / 100)
 
-            // Picture layer. The crab (style "Claude") changes its pose with the state of the lesson;
+            // Picture layer. The crab (style "Claude") changes its pose and its item with the lesson;
             // other patterns stay a faint texture. Both follow the opacity slider.
             val crab = style.art == 1
             val artRes = when (style.art) {
-                1 -> crabPose(m.label)
+                1 -> crabPose(m.label, m.title)
                 2 -> R.drawable.art_dots
                 else -> 0
             }
