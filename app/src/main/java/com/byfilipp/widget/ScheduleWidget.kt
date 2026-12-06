@@ -157,9 +157,10 @@ open class ScheduleWidget : AppWidgetProvider() {
 
         /**
          * Pose of the crab, from the state shown in the label and the lesson name in the title:
-         * during a lesson it holds the item of that subject (whistle for PE, flask for chemistry and
-         * biology, book for the languages and humanities, globe for geography), otherwise the arms-up pose;
-         * a break: leaning on the widget; before the first lesson: sitting;
+         * during a lesson it holds the item of that subject: a whistle for PE, a flask for chemistry and
+         * biology, a book for the languages and humanities, a globe for geography, a set square for math
+         * (algebra, geometry, probability and statistics); otherwise the arms-up pose.
+         * A break: leaning on the widget; before the first lesson: sitting;
          * the day is over or there are no lessons: waving; otherwise the standing pose.
          */
         private fun crabPose(label: String, title: String): Int {
@@ -172,6 +173,9 @@ open class ScheduleWidget : AppWidgetProvider() {
                     t.contains("литер") || t.contains("истор") || t.contains("русск") ||
                         t.contains("англ") || t.contains("иностр") -> R.drawable.art_crab_book
                     t.contains("геогр") -> R.drawable.art_crab_globe
+                    t.contains("алгебр") || t.contains("геометр") || t.contains("матем") ||
+                        t.contains("вероят") || t.contains("статист") || t.contains("вис") ->
+                        R.drawable.art_crab_math
                     else -> R.drawable.art_crab_study
                 }
                 l.contains("перемен") || l.contains("break") -> R.drawable.art_crab_lean
