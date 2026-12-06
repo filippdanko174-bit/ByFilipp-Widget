@@ -156,10 +156,13 @@ open class ScheduleWidget : AppWidgetProvider() {
         }
 
         /**
-         * Pose of the crab, from the state shown in the label and the lesson name in the title:
-         * during a lesson it holds the item of that subject: a whistle for PE, a flask for chemistry and
-         * biology, a book for the languages and humanities, a globe for geography, a set square for math
-         * (algebra, geometry, probability and statistics); otherwise the arms-up pose.
+         * Pose of the crab, from the state shown in the label and the lesson name in the title.
+         * During a lesson the crab holds an item of that subject:
+         * PE: whistle; chemistry, biology: flask; literature, history, Russian, English: book;
+         * geography: globe; math (algebra, geometry, probability and statistics): set square;
+         * informatics: keyboard; music: note; art: paintbrush; technology and labour: hammer;
+         * life safety: gas mask; social studies: building; "Russia - my horizons": flag.
+         * Any other lesson: the arms-up pose.
          * A break: leaning on the widget; before the first lesson: sitting;
          * the day is over or there are no lessons: waving; otherwise the standing pose.
          */
@@ -176,6 +179,13 @@ open class ScheduleWidget : AppWidgetProvider() {
                     t.contains("алгебр") || t.contains("геометр") || t.contains("матем") ||
                         t.contains("вероят") || t.contains("статист") || t.contains("вис") ->
                         R.drawable.art_crab_math
+                    t.contains("информ") -> R.drawable.art_crab_keyboard
+                    t.contains("музык") -> R.drawable.art_crab_music
+                    t.contains("изобраз") || t.contains("изо") -> R.drawable.art_crab_brush
+                    t.contains("труд") || t.contains("технолог") -> R.drawable.art_crab_hammer
+                    t.contains("обж") || t.contains("безопасн") -> R.drawable.art_crab_gasmask
+                    t.contains("обществ") -> R.drawable.art_crab_building
+                    t.contains("россия") || t.contains("горизонт") -> R.drawable.art_crab_flag
                     else -> R.drawable.art_crab_study
                 }
                 l.contains("перемен") || l.contains("break") -> R.drawable.art_crab_lean
