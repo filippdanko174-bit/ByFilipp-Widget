@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="144dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="614"
+    android:tint="#FFFFFFFF">
+    <!-- Life safety (ОБЖ): the crab holds a gas mask above its right hand. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M420,125 H595 V200 H420 Z
+            M380,125 H420 V170 H380 Z
+            M595,125 H635 V170 H595 Z
+            M420,200 H440 V283 H420 Z
+            M465,200 H487 V283 H465 Z
+            M532,200 H552 V283 H532 Z
+            M575,200 H595 V283 H575 Z
+            M443,143 V163 H463 V143 Z
+            M550,143 V163 H570 V143 Z
+            M700,55 m-34,0 a34,34 0 1 0 68,0 a34,34 0 1 0 -68,0 Z
+            M678,85 H722 V112 H678 Z" />
+</vector>
