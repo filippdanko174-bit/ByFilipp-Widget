@@ -45,9 +45,18 @@ object Planner {
         fun hm(m: Int): String = String.format(Locale.ROOT, "%02d:%02d", m / 60, m % 60)
 
         val midnight = at(today.plusDays(1), 0)
-        // Header: the date and the school-week counter (Mon..Sat, so Sunday counts as the last day).
+        // Header: the date, the school-week counter and a short progress strip for the day.
         val weekIdx = minOf(today.dayOfWeek.value, 6)
-        val header = today.format(DateTimeFormatter.ofPattern("EEE, d MMM", loc)) + " · Неделя $weekIdx/6"
+
+        val ls = sched[today.dayOfWeek.value].orEmpty()
+        val bells = bellsByDay[today.dayOfWeek.value].orEmpty()
+        val n = minOf(ls.size, bells.size)
+
+        // How many of today's lessons have already ended.
+        val doneToday = (0 until n).count { nowMs >= at(today, bells[it].end) }
+        val strip = if (n > 0) " " + progressStrip(doneToday, n) else ""
+        val header = today.format(DateTimeFormatter.ofPattern("EEE, d MMM", loc)) +
+            " · Неделя $weekIdx/6" + strip
 
         fun sub(l: Lesson, s: Slot): String = buildString {
             if (cfg.times) append(hm(s.start)).append("–").append(hm(s.end))
@@ -59,16 +68,9 @@ object Planner {
 
         fun rows(ls: List<Lesson>, bells: List<Slot>, from: Int, n: Int): List<String> =
             (from until n).take(cfg.upcoming).map { i ->
-                if (cfg.times) "${i + 1} · ${hm(bells[i].start)} · ${ls[i].subject}"
-                else "${i + 1} · ${ls[i].subject}"
+                val mark = "${subjectIcon(ls[i].subject)} ${ls[i].subject}"
+                if (cfg.times) "${i + 1} · ${hm(bells[i].start)} · $mark" else "${i + 1} · $mark"
             }
-
-        val ls = sched[today.dayOfWeek.value].orEmpty()
-        val bells = bellsByDay[today.dayOfWeek.value].orEmpty()
-        val n = minOf(ls.size, bells.size)
-
-        // How many of today's lessons have already ended.
-        val doneToday = (0 until n).count { nowMs >= at(today, bells[it].end) }
 
         var state = DONE
         var idx = -1
@@ -91,7 +93,8 @@ object Planner {
             DURING -> {
                 val end = at(today, bells[idx].end)
                 return Model(
-                    header, ctx.getString(R.string.lbl_now, idx + 1, n), ls[idx].subject,
+                    header, ctx.getString(R.string.lbl_now, idx + 1, n),
+                    "${subjectIcon(ls[idx].subject)} ${ls[idx].subject}",
                     encourage(n, doneToday) ?: sub(ls[idx], bells[idx]),
                     ctx.getString(R.string.cd_ends), end,
                     rows(ls, bells, idx + 1, n), minOf(end, midnight),
@@ -103,7 +106,7 @@ object Planner {
                 val label = if (state == BREAK) ctx.getString(R.string.lbl_break, idx + 1, n)
                 else ctx.getString(R.string.lbl_next, idx + 1, n)
                 return Model(
-                    header, label, ls[idx].subject,
+                    header, label, "${subjectIcon(ls[idx].subject)} ${ls[idx].subject}",
                     encourage(n, doneToday) ?: sub(ls[idx], bells[idx]),
                     ctx.getString(R.string.cd_starts), start,
                     rows(ls, bells, idx + 1, n), minOf(start, midnight),
@@ -121,19 +124,20 @@ object Planner {
             if (n2 > 0) {
                 val dayName = if (k == 1) ctx.getString(R.string.lbl_tomorrow)
                 else d.dayOfWeek.getDisplayName(TextStyle.FULL, loc).replaceFirstChar { it.uppercase(loc) }
+                val nextTitle = "${subjectIcon(l2[0].subject)} ${l2[0].subject}"
                 return if (todayHadLessons) {
                     // Lessons finished today: the end time, the encouragement and the next day.
                     val endLine = "Конец в ${hm(bells[n - 1].end)}"
                     val note = doneNote(today, sched, bellsByDay, doneToday, n)
                     Model(
-                        header, ctx.getString(R.string.lbl_done_next, dayName), l2[0].subject,
+                        header, ctx.getString(R.string.lbl_done_next, dayName), nextTitle,
                         "$endLine · $note",
                         null, null, rows(l2, b2, 1, n2), midnight,
                     )
                 } else {
                     // No lessons today: a calm card with the start of the next lesson.
                     Model(
-                        header, "Сегодня нет уроков", l2[0].subject,
+                        header, "Сегодня нет уроков", nextTitle,
                         "$dayName · первый урок ${hm(b2[0].start)}",
                         null, null, rows(l2, b2, 1, n2), midnight,
                     )
@@ -146,6 +150,37 @@ object Planner {
             "Открой настройки и заполни расписание и звонки",
             null, null, emptyList(), midnight,
         )
+    }
+
+    /** Day progress as five cells: filled for finished lessons, empty for the rest. */
+    private fun progressStrip(done: Int, total: Int): String {
+        val cells = 5
+        val filled = if (total == 0) 0 else (done * cells + total / 2) / total
+        return "■".repeat(filled.coerceIn(0, cells)) + "□".repeat(cells - filled.coerceIn(0, cells))
+    }
+
+    /** A small symbol for the subject, chosen by its name. Falls back to a book. */
+    private fun subjectIcon(subject: String): String {
+        val s = subject.lowercase(Locale.ROOT)
+        return when {
+            s.contains("физкульт") || s.contains("физра") || s.contains("физическ") -> "⚽"
+            s.contains("физ") -> "⚡"
+            s.contains("хим") -> "🧪"
+            s.contains("биолог") -> "🌿"
+            s.contains("истор") -> "🏛"
+            s.contains("литер") -> "📖"
+            s.contains("англ") || s.contains("иностр") -> "🇬🇧"
+            s.contains("русск") -> "📝"
+            s.contains("геогр") -> "🌍"
+            s.contains("алгебр") || s.contains("геометр") || s.contains("матем") || s.contains("вероят") -> "📐"
+            s.contains("информ") -> "💻"
+            s.contains("музык") -> "🎵"
+            s.contains("изобраз") || s.contains("рисов") -> "🎨"
+            s.contains("труд") || s.contains("технолог") -> "🔧"
+            s.contains("обществ") -> "🤝"
+            s.contains("курс") -> "🎓"
+            else -> "📘"
+        }
     }
 
     /** Encouragement line while lessons are going on: "Ты продержался 5/7 уроков". */
