@@ -1,6 +1,5 @@
 package com.byfilipp.widget
 
-import android.animation.ObjectAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -8,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -16,9 +16,9 @@ import android.widget.TextView
 import com.google.android.material.color.MaterialColors
 
 /**
- * Floating glass capsule navigation: labels with icons, and a round highlight behind the
- * selected item that slides to the next item with a small overshoot.
- * The glass is an approximation: a translucent fill, a soft highlight and a thin edge.
+ * Floating capsule navigation in the theme colors. A round highlight behind the selected item
+ * slides to it with a small overshoot, and the pages slide sideways when the selection changes.
+ * Attach the pages with [attachPages] (one view per item, in the same order as the labels).
  */
 class FloatingNav(
     ctx: Context,
@@ -39,20 +39,22 @@ class FloatingNav(
     private var current = 0
     private var itemW = 0
     private val pad = dp(6)
+    private var pages: List<View> = emptyList()
 
     private fun themeColor(attr: Int, fallback: Int): Int = MaterialColors.getColor(context, attr, fallback)
 
     init {
-        // Glass capsule: translucent fill, thin light edge.
+        // Capsule in the theme: surface color, slightly transparent, with a thin outline.
         val glass = GradientDrawable()
         glass.cornerRadius = dp(32).toFloat()
-        glass.setColor(Color.argb(150, 255, 255, 255))
-        glass.setStroke(dp(1), Color.argb(110, 255, 255, 255))
+        val surface = themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFFECE6F0.toInt())
+        glass.setColor(ColorUtils.setAlpha(surface, 235))
+        glass.setStroke(dp(1), themeColor(com.google.android.material.R.attr.colorOutlineVariant, 0x33000000))
         capsule.background = glass
         capsule.setPadding(pad, pad, pad, pad)
         addView(capsule, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // Round highlight behind the selected item.
+        // Round highlight behind the selected item, in the theme's container color.
         val hl = GradientDrawable()
         hl.cornerRadius = dp(28).toFloat()
         hl.setColor(themeColor(com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF.toInt()))
@@ -94,6 +96,16 @@ class FloatingNav(
         })
     }
 
+    /** Pages to switch between: one view per item. The first one is shown, the rest are hidden. */
+    fun attachPages(list: List<View>) {
+        pages = list
+        for ((i, p) in list.withIndex()) {
+            p.visibility = if (i == current) View.VISIBLE else View.GONE
+            p.translationX = 0f
+            p.alpha = 1f
+        }
+    }
+
     /** Colors the selected item with the primary color, the others with the muted one. */
     private fun paint(index: Int) {
         val active = themeColor(com.google.android.material.R.attr.colorPrimary, 0xFF6750A4.toInt())
@@ -105,25 +117,66 @@ class FloatingNav(
         }
     }
 
-    /** Moves the highlight to [index]; [animate] slides it with a small overshoot. */
+    /** Moves the highlight and slides the page to [index]; [animate] turns the motion on. */
     fun select(index: Int, animate: Boolean) {
         if (index !in 0 until count) return
         if (index == current && itemW != 0) {
             onSelect(index)
             return
         }
+        val from = current
         current = index
         paint(index)
+        moveIndicator(index, animate)
+        slidePages(from, index, animate)
+        onSelect(index)
+    }
+
+    private fun moveIndicator(index: Int, animate: Boolean) {
         val target = (pad + index * itemW).toFloat()
         if (animate && itemW != 0) {
-            ObjectAnimator.ofFloat(indicator, "translationX", indicator.translationX, target).apply {
-                duration = 380
-                interpolator = OvershootInterpolator(0.8f)
-                start()
-            }
+            indicator.animate().cancel()
+            indicator.animate().translationX(target).setDuration(380)
+                .setInterpolator(OvershootInterpolator(0.8f)).start()
         } else {
             indicator.translationX = target
         }
-        onSelect(index)
     }
+
+    /** The old page leaves to one side, the new one comes in from the other side. */
+    private fun slidePages(from: Int, to: Int, animate: Boolean) {
+        if (pages.isEmpty() || from == to) return
+        val out = pages.getOrNull(from) ?: return
+        val inn = pages.getOrNull(to) ?: return
+        val w = if (out.width > 0) out.width.toFloat() else resources.displayMetrics.widthPixels.toFloat()
+        val dir = if (to > from) 1f else -1f
+        if (!animate) {
+            out.visibility = View.GONE
+            inn.visibility = View.VISIBLE
+            inn.translationX = 0f
+            inn.alpha = 1f
+            return
+        }
+        out.animate().cancel()
+        inn.animate().cancel()
+        out.animate().translationX(-dir * w).alpha(0f).setDuration(260)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                out.visibility = View.GONE
+                out.translationX = 0f
+                out.alpha = 1f
+            }
+            .start()
+        inn.translationX = dir * w
+        inn.alpha = 0f
+        inn.visibility = View.VISIBLE
+        inn.animate().translationX(0f).alpha(1f).setDuration(320)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+}
+
+/** Small helper: sets the alpha of a color, keeping its RGB. */
+private object ColorUtils {
+    fun setAlpha(color: Int, alpha: Int): Int = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 }
