@@ -14,8 +14,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Lesson notifications: "lesson in 5 minutes", and after the last lesson of the day a list of the
- * unfinished after-school tasks with their deadlines.
+ * Lesson notifications: "lesson starts soon", and after the last lesson of the day a list of the
+ * unfinished after-school tasks with their deadlines. Both can be switched off, and the lead time
+ * is set in the app (Info tab) under "Уведомления".
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -46,10 +47,15 @@ class NotifyReceiver : BroadcastReceiver() {
 object Notify {
     const val ACTION = "com.byfilipp.widget.NOTIFY_LESSON"
     private const val CHANNEL = "lessons"
-    private const val LEAD_MS = 5 * 60_000L
     private const val AFTER_DELAY_MS = 60_000L
 
-    /** Finds the next lesson start more than 5 minutes ahead and sets the alarm for 5 minutes before it. */
+    /** Notification settings, saved from the Info tab. */
+    fun prefs(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
+    fun lessonOn(ctx: Context) = prefs(ctx).getBoolean("notify_lesson", true)
+    fun afterOn(ctx: Context) = prefs(ctx).getBoolean("notify_after", true)
+    fun leadMinutes(ctx: Context) = prefs(ctx).getInt("notify_lead", 5).coerceIn(0, 30)
+
+    /** Finds the next lesson start ahead of time and sets the alarm for the lead time before it. */
     fun schedule(
         ctx: Context,
         sched: Map<Int, List<Lesson>>,
@@ -60,6 +66,11 @@ object Notify {
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = pendingIntent(ctx, null, null)
+        if (!lessonOn(ctx)) {
+            am.cancel(pi)
+            return
+        }
+        val lead = leadMinutes(ctx) * 60_000L
 
         for (k in 0..7) {
             val d: LocalDate = today.plusDays(k.toLong())
@@ -67,10 +78,10 @@ object Notify {
             val bells = bellsByDay[d.dayOfWeek.value].orEmpty()
             for (i in 0 until minOf(ls.size, bells.size)) {
                 val start = d.atStartOfDay(zone).plusMinutes(bells[i].start.toLong()).toInstant().toEpochMilli()
-                if (start - LEAD_MS > nowMs) {
+                if (start - lead > nowMs) {
                     val hm = String.format("%02d:%02d", bells[i].start / 60, bells[i].start % 60)
                     val piNext = pendingIntent(ctx, ls[i].subject, hm)
-                    val trigger = start - LEAD_MS
+                    val trigger = start - lead
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
                         am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, piNext)
                     } else {
@@ -97,6 +108,10 @@ object Notify {
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = afterIntent(ctx)
+        if (!afterOn(ctx)) {
+            am.cancel(pi)
+            return
+        }
         for (k in 0..7) {
             val d = today.plusDays(k.toLong())
             val n = minOf(
@@ -145,9 +160,10 @@ object Notify {
 
     fun show(ctx: Context, subject: String, time: String) {
         channel(ctx)
+        val lead = leadMinutes(ctx)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_nav_bell)
-            .setContentTitle("Через 5 минут: $subject")
+            .setContentTitle(if (lead == 0) "Начинается: $subject" else "Через $lead мин: $subject")
             .setContentText("Начало в $time")
             .setAutoCancel(true)
             .build()
