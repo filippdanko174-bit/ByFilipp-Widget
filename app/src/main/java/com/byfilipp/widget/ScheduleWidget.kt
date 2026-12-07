@@ -98,6 +98,8 @@ open class ScheduleWidget : AppWidgetProvider() {
                 next = minOf(next, m.refreshAt)
             }
             scheduleTick(ctx, next)
+            // The "after school" notification follows the schedule and the widget refresh.
+            Notify.scheduleAfterSchool(ctx, sched, bells, now)
         }
 
         private fun tickIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
@@ -168,6 +170,25 @@ open class ScheduleWidget : AppWidgetProvider() {
         private fun isAfterSchool(label: String): Boolean {
             val l = label.lowercase()
             return l.contains("окончен") || l.contains("нет") || l.contains("пуст")
+        }
+
+        /** Strikes a text through with a combining line after every character. */
+        private fun strike(s: String): String = s.map { "$it\u0336" }.joinToString("")
+
+        /**
+         * One reminder line: a box (☐ / ☑), the text (struck through when done), and the deadline:
+         * "до чт 12:33", or "просрочено" when it has passed and the task is not done.
+         */
+        private fun reminderLine(t: Task, nowMs: Long): String {
+            val box = if (t.done) "☑" else "☐"
+            val body = if (t.done) strike(t.text) else t.text
+            val d = t.deadline(nowMs)
+            val tail = when {
+                t.done || d == null -> ""
+                d < nowMs -> " · просрочено"
+                else -> " · " + Reminders.label(d)
+            }
+            return "$box $body$tail"
         }
 
         /**
@@ -348,11 +369,11 @@ open class ScheduleWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.cdRow, View.GONE)
             }
 
-            // After-school reminders: shown after the last lesson; tapping them opens the editor.
-            val reminders = Reminders.load(ctx)
-            if (isAfterSchool(m.label) && reminders.isNotEmpty() && !tiny) {
-                val shown = reminders.take(3).joinToString("\n") { "• $it" }
-                text(R.id.reminders, "📌 " + shown, fg, if (small) 11f else 13f)
+            // After-school reminders: shown after the last lesson, unfinished ones first; tapping opens the editor.
+            val tasks = Reminders.loadTasks(ctx)
+            if (isAfterSchool(m.label) && tasks.isNotEmpty() && !tiny) {
+                val shown = tasks.sortedBy { it.done }.take(3).joinToString("\n") { reminderLine(it, nowMs) }
+                text(R.id.reminders, "📌\n$shown", fg, if (small) 11f else 13f)
                 rv.setViewVisibility(R.id.reminders, View.VISIBLE)
                 val edit = PendingIntent.getActivity(
                     ctx, id + 1000, Intent(ctx, ReminderActivity::class.java),
