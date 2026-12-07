@@ -26,19 +26,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Second entry in the app list: the reminders editor, opened directly. -->
-        <activity-alias
-            android:name=".RemindersLauncher"
-            android:targetActivity=".ReminderActivity"
-            android:exported="true"
-            android:label="Напоминания"
-            android:icon="@mipmap/ic_launcher">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
         <activity
             android:name=".ReminderActivity"
             android:exported="false"
