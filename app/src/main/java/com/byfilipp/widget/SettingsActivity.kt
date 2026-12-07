@@ -585,11 +585,14 @@ class SettingsActivity : AppCompatActivity() {
         fun refreshInfo() {
             val now = System.currentTimeMillis()
             val d = Reminders.due(et.text.toString(), now)
+            val overdue = d != null && !cb.isChecked && d < now
             info.text = when {
                 d == null -> ""
-                !cb.isChecked && d < now -> "просрочено · " + Reminders.label(d)
+                overdue -> "просрочено · " + Reminders.label(d)
                 else -> Reminders.label(d)
             }
+            // Overdue tasks are marked in red.
+            info.setTextColor(if (overdue) Color.RED else variant())
         }
 
         val due = MaterialButton(this)
@@ -616,6 +619,49 @@ class SettingsActivity : AppCompatActivity() {
         reminderRows.add(entry)
     }
 
+    /** The tasks as they are on the screen now (unsaved edits included). */
+    private fun currentTasks(): List<Task> =
+        reminderRows.map { Task(it.first.isChecked, it.second.text.toString().trim()) }.filter { it.text.isNotEmpty() }
+
+    /** Share the tasks as text: the user can save them to a file or any app. */
+    private fun exportTasks() {
+        val text = currentTasks().joinToString("\n") { Reminders.format(it) }
+        if (text.isEmpty()) {
+            Toast.makeText(this, "Задач пока нет", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
+                "Экспорт задач",
+            ),
+        )
+    }
+
+    /** Paste tasks back (one per line, "[x] " marks the done ones); they replace the list on screen. */
+    private fun importTasks() {
+        val field = EditText(this)
+        field.minLines = 6
+        field.gravity = Gravity.TOP
+        field.hint = "[ ] сделать математику до пт 12:33"
+        val box = LinearLayout(this)
+        box.setPadding(px(20), px(8), px(20), 0)
+        box.addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Импорт задач")
+            .setView(box)
+            .setPositiveButton(R.string.s_apply) { _, _ ->
+                val tasks = field.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    .map { Reminders.parse(it) }
+                reminderBox.removeAllViews()
+                reminderRows.clear()
+                for (t in tasks) addReminderRow(t)
+                Toast.makeText(this, "Задач: ${tasks.size}. Не забудь «Сохранить».", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
+    }
+
     private fun buildRemindersPage(page: LinearLayout) {
         val card = card(page, R.string.s_nav_reminders, R.drawable.ic_nav_note)
         hint(card, "Отмечай выполненное. Срок выбирай кнопкой «Срок»: день недели и время. " +
@@ -632,6 +678,22 @@ class SettingsActivity : AppCompatActivity() {
         val lpa = LinearLayout.LayoutParams(MATCH, WRAP)
         lpa.topMargin = px(10)
         card.addView(add, lpa)
+
+        val io = LinearLayout(this)
+        io.orientation = LinearLayout.HORIZONTAL
+        val export = pill(R.string.s_save, false)
+        export.text = "Экспорт"
+        export.setOnClickListener { exportTasks() }
+        val import = pill(R.string.s_save, false)
+        import.text = "Импорт"
+        import.setOnClickListener { importTasks() }
+        val lpe = LinearLayout.LayoutParams(0, WRAP, 1f)
+        lpe.marginEnd = px(6)
+        io.addView(export, lpe)
+        io.addView(import, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val lpio = LinearLayout.LayoutParams(MATCH, WRAP)
+        lpio.topMargin = px(8)
+        card.addView(io, lpio)
     }
 
     // ---------- Styles ----------
@@ -1159,7 +1221,7 @@ class SettingsActivity : AppCompatActivity() {
                 ),
             )
             // Reminders and notification settings are saved with the same button.
-            Reminders.saveTasks(this, reminderRows.map { Task(it.first.isChecked, it.second.text.toString().trim()) })
+            Reminders.saveTasks(this, currentTasks())
             uiPrefs.edit()
                 .putBoolean("notify_lesson", notifyLessonSw.isChecked)
                 .putBoolean("notify_after", notifyAfterSw.isChecked)
