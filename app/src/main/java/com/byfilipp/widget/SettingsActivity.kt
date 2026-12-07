@@ -17,6 +17,8 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -30,6 +32,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
@@ -44,7 +47,8 @@ import com.google.android.material.textfield.TextInputLayout
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
  * floating glass navigation capsule with page slides. The palette tab opens the theme choice.
  * The schedule is one column: a card per day with numbered lessons. The last tab holds the
- * after-school reminders. Launched without a widget id it edits the defaults (id 0).
+ * after-school tasks: checkboxes, text, and the deadline written in the text.
+ * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -60,6 +64,10 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var dayBoxes: Array<LinearLayout>
     private val dayRowViews = Array(6) { mutableListOf<LinearLayout>() }
     private val dayFields = Array(6) { mutableListOf<TextInputEditText>() }
+
+    // After-school tasks: each row is its checkbox, its text field and its deadline label.
+    private lateinit var reminderBox: LinearLayout
+    private val reminderRows = mutableListOf<Triple<CheckBox, EditText, TextView>>()
 
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
@@ -458,24 +466,84 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Reminders page: after-school tasks, one per line ----------
+    // ---------- Reminders page: checkboxes, text, deadline label ----------
+
+    /** One after-school task row: checkbox, text, deadline label, delete. */
+    private fun addReminderRow(t: Task) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, px(4), 0, px(4))
+
+        val cb = CheckBox(this)
+        cb.isChecked = t.done
+        row.addView(cb, LinearLayout.LayoutParams(WRAP, WRAP))
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        val et = EditText(this)
+        et.setText(t.text)
+        et.hint = "Например: сделать математику до пятницы"
+        et.textSize = 15f
+        col.addView(et, LinearLayout.LayoutParams(MATCH, WRAP))
+        val info = TextView(this)
+        info.textSize = 13f
+        info.setTextColor(variant())
+        col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP))
+        row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
+
+        val del = MaterialButton(this)
+        del.text = "✕"
+        del.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+        del.setTextColor(primary())
+        row.addView(del)
+
+        val entry = Triple(cb, et, info)
+        fun refreshInfo() {
+            val now = System.currentTimeMillis()
+            val d = Reminders.due(et.text.toString(), now)
+            info.text = when {
+                d == null -> ""
+                !cb.isChecked && d < now -> "просрочено · " + Reminders.label(d)
+                else -> Reminders.label(d)
+            }
+        }
+        et.doAfterTextChanged { refreshInfo() }
+        cb.setOnCheckedChangeListener { _, _ -> refreshInfo() }
+        del.setOnClickListener {
+            reminderRows.remove(entry)
+            reminderBox.removeView(row)
+        }
+        refreshInfo()
+        reminderBox.addView(row)
+        reminderRows.add(entry)
+    }
 
     private fun buildRemindersPage(page: LinearLayout) {
         val card = card(page, R.string.s_nav_reminders, R.drawable.ic_nav_note)
-        hint(card, "Что нужно сделать или исправить после школы. Одна задача в строке. " +
-            "На виджете показываются после последнего урока.")
-        val field = textField("Задачи", Reminders.load(this).joinToString("\n"), true)
-        val lp = LinearLayout.LayoutParams(MATCH, WRAP)
-        lp.topMargin = px(10)
-        card.addView(field, lp)
+        hint(card, "Отмечай выполненное. Срок пиши в тексте: «до пятницы», «до 14:00», «до 12:33 среды».")
+
+        reminderBox = LinearLayout(this)
+        reminderBox.orientation = LinearLayout.VERTICAL
+        card.addView(reminderBox)
+        for (t in Reminders.loadTasks(this)) addReminderRow(t)
+
+        val add = pill(R.string.s_save, false)
+        add.text = "Добавить задачу"
+        add.setOnClickListener { addReminderRow(Task(false, "")) }
+        val lpa = LinearLayout.LayoutParams(MATCH, WRAP)
+        lpa.topMargin = px(10)
+        card.addView(add, lpa)
+
         val save = pill(R.string.s_save, true)
         save.setOnClickListener {
-            Reminders.save(this, fieldText(field).lines())
+            val tasks = reminderRows.map { Task(it.first.isChecked, it.second.text.toString().trim()) }
+            Reminders.saveTasks(this, tasks)
             ScheduleWidget.updateAll(this)
             Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
         }
         val lps = LinearLayout.LayoutParams(MATCH, WRAP)
-        lps.topMargin = px(10)
+        lps.topMargin = px(8)
         card.addView(save, lps)
     }
 
@@ -921,7 +989,7 @@ class SettingsActivity : AppCompatActivity() {
         val (p3, c3) = page()
         buildInfoPage(c3)
 
-        // Page 4: after-school reminders
+        // Page 4: after-school tasks
         val (p4, c4) = page()
         buildRemindersPage(c4)
 
