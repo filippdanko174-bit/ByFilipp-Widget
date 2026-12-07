@@ -14,21 +14,23 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Lesson notifications: "lesson starts soon", and after the last lesson of the day a list of the
- * unfinished after-school tasks with their deadlines. Both can be switched off, and the lead time
- * is set in the app (Info tab) under "Уведомления".
+ * Notifications: "lesson starts soon", the list of unfinished after-school tasks, and "the deadline
+ * of a task is in an hour". All of them can be switched off, and the lesson lead time is set in
+ * the app (Info tab) under "Уведомления".
  */
 class NotifyReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Notify.ACTION -> {
-                if (intent.getBooleanExtra("after", false)) {
-                    Notify.showAfterSchool(context)
-                } else {
-                    val subject = intent.getStringExtra("subject").orEmpty()
-                    val time = intent.getStringExtra("time").orEmpty()
-                    Notify.show(context, subject, time)
+                when {
+                    intent.getBooleanExtra("after", false) -> Notify.showAfterSchool(context)
+                    intent.hasExtra("task") -> Notify.showTaskDue(context, intent.getStringExtra("task").orEmpty())
+                    else -> Notify.show(
+                        context,
+                        intent.getStringExtra("subject").orEmpty(),
+                        intent.getStringExtra("time").orEmpty(),
+                    )
                 }
                 reschedule(context)
             }
@@ -41,6 +43,7 @@ class NotifyReceiver : BroadcastReceiver() {
         val now = System.currentTimeMillis()
         Notify.schedule(context, store.schedule(), store.bells(), now)
         Notify.scheduleAfterSchool(context, store.schedule(), store.bells(), now)
+        Notify.scheduleTaskDue(context, now)
     }
 }
 
@@ -48,6 +51,7 @@ object Notify {
     const val ACTION = "com.byfilipp.widget.NOTIFY_LESSON"
     private const val CHANNEL = "lessons"
     private const val AFTER_DELAY_MS = 60_000L
+    private const val TASK_LEAD_MS = 60 * 60_000L
 
     /** Notification settings, saved from the Info tab. */
     fun prefs(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -80,13 +84,7 @@ object Notify {
                 val start = d.atStartOfDay(zone).plusMinutes(bells[i].start.toLong()).toInstant().toEpochMilli()
                 if (start - lead > nowMs) {
                     val hm = String.format("%02d:%02d", bells[i].start / 60, bells[i].start % 60)
-                    val piNext = pendingIntent(ctx, ls[i].subject, hm)
-                    val trigger = start - lead
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, piNext)
-                    } else {
-                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, piNext)
-                    }
+                    setAlarm(am, start - lead, pendingIntent(ctx, ls[i].subject, hm))
                     return
                 }
             }
@@ -123,15 +121,37 @@ object Notify {
             val end = d.atStartOfDay(zone).plusMinutes(bells[n - 1].end.toLong()).toInstant().toEpochMilli() +
                 AFTER_DELAY_MS
             if (end > nowMs) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, pi)
-                } else {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, pi)
-                }
+                setAlarm(am, end, pi)
                 return
             }
         }
         am.cancel(pi)
+    }
+
+    /**
+     * One hour before the nearest unfinished task deadline: a notification about that task.
+     * Only the nearest one is scheduled; after it fires, the next one is set.
+     */
+    fun scheduleTaskDue(ctx: Context, nowMs: Long) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val tasks = Reminders.loadTasks(ctx).filter { !it.done && it.text.isNotBlank() }
+        val next = tasks
+            .mapNotNull { t -> t.deadline(nowMs)?.let { t to it } }
+            .filter { it.second - TASK_LEAD_MS > nowMs }
+            .minByOrNull { it.second }
+        if (next == null) {
+            am.cancel(taskIntent(ctx, ""))
+            return
+        }
+        setAlarm(am, next.second - TASK_LEAD_MS, taskIntent(ctx, next.first.text))
+    }
+
+    private fun setAlarm(am: AlarmManager, at: Long, pi: PendingIntent) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
     }
 
     private fun pendingIntent(ctx: Context, subject: String?, time: String?): PendingIntent {
@@ -147,6 +167,13 @@ object Notify {
         val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("after", true)
         return PendingIntent.getBroadcast(
             ctx, 78, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun taskIntent(ctx: Context, text: String): PendingIntent {
+        val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("task", text)
+        return PendingIntent.getBroadcast(
+            ctx, 79, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }
 
@@ -168,6 +195,21 @@ object Notify {
             .setAutoCancel(true)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(time.hashCode(), n)
+    }
+
+    /** One hour before a task deadline. */
+    fun showTaskDue(ctx: Context, text: String) {
+        if (text.isBlank()) return
+        channel(ctx)
+        val d = Reminders.due(text, System.currentTimeMillis())
+        val tail = if (d == null) "" else " · ${Reminders.label(d)}"
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_nav_bell)
+            .setContentTitle("Через час срок")
+            .setContentText("$text$tail")
+            .setAutoCancel(true)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(text.hashCode(), n)
     }
 
     /** After-school notification: the unfinished tasks, each with its deadline if it has one. */
