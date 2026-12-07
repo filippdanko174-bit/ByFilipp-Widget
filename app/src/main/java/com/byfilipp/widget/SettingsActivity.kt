@@ -9,6 +9,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -72,10 +73,18 @@ class SettingsActivity : AppCompatActivity() {
     // Notification settings (Info tab).
     private lateinit var notifyLessonSw: MaterialSwitch
     private lateinit var notifyAfterSw: MaterialSwitch
+    private lateinit var notifyMorningSw: MaterialSwitch
     private lateinit var notifyLeadSl: Slider
 
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
+
+    /** Colours offered in the palette next to every colour field of a custom style. */
+    private val swatches = listOf(
+        "#FAF9F5", "#FFFFFF", "#141413", "#1C1C1E", "#5E5D59",
+        "#D97757", "#B85C40", "#4C8DFF", "#66BB6A", "#FFD54F",
+        "#BA68C8", "#EF5350",
+    )
 
     private val uiPrefs by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
 
@@ -257,6 +266,40 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun fieldText(til: TextInputLayout): String = til.editText?.text?.toString().orEmpty().trim()
+
+    /**
+     * A row of colour swatches under a colour field: tapping one fills the field with its hex code.
+     * The swatch that matches the field's current value is outlined.
+     */
+    private fun paletteRow(parent: LinearLayout, field: TextInputLayout) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.setPadding(0, px(6), 0, 0)
+        for (hex in swatches) {
+            val dot = View(this)
+            val g = GradientDrawable()
+            g.shape = GradientDrawable.OVAL
+            g.setColor(Color.parseColor(hex))
+            val current = fieldText(field).equals(hex, ignoreCase = true)
+            g.setStroke(if (current) px(3) else px(1), if (current) primary() else variant())
+            dot.background = g
+            dot.setOnClickListener {
+                field.editText?.setText(hex)
+                // Repaint the row so the outline follows the new choice.
+                (row.parent as? LinearLayout)?.let { p ->
+                    p.removeView(row)
+                    paletteRow(p, field)
+                }
+            }
+            val lp = LinearLayout.LayoutParams(px(28), px(28))
+            lp.marginEnd = px(6)
+            row.addView(dot, lp)
+        }
+        parent.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        })
+    }
 
     private fun page(): Pair<ScrollView, LinearLayout> {
         val sv = ScrollView(this)
@@ -456,10 +499,11 @@ class SettingsActivity : AppCompatActivity() {
         row.addView(t2, LinearLayout.LayoutParams(0, WRAP, 1f))
         actions.addView(row)
 
-        // Notifications card: lesson alerts, the after-school list, and the lead time.
+        // Notifications card: lesson alerts, the morning and after-school lists, and the lead time.
         val notify = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
         val nPrefs = Notify.prefs(this)
         notifyLessonSw = switchRowText(notify, "Перед уроком", nPrefs.getBoolean("notify_lesson", true))
+        notifyMorningSw = switchRowText(notify, "Утром: задачи на день", nPrefs.getBoolean("notify_morning", true))
         notifyAfterSw = switchRowText(notify, "После уроков: список задач", nPrefs.getBoolean("notify_after", true))
         val leadTv = TextView(this)
         leadTv.textSize = 15f
@@ -474,7 +518,8 @@ class SettingsActivity : AppCompatActivity() {
         notifyLeadSl.addOnChangeListener { _, _, _ -> upd() }
         notify.addView(leadTv)
         notify.addView(notifyLeadSl, LinearLayout.LayoutParams(MATCH, WRAP))
-        hint(notify, "Уведомления приходят, даже когда приложение закрыто. Точное время нужно разрешить в настройках.")
+        hint(notify, "Утреннее уведомление приходит за 40 минут до первого урока. " +
+            "Уведомления приходят, даже когда приложение закрыто. Точное время нужно разрешить в настройках.")
 
         // Help card.
         val help = card(page, R.string.s_nav_info, R.drawable.ic_nav_calendar)
@@ -608,13 +653,20 @@ class SettingsActivity : AppCompatActivity() {
             val now = System.currentTimeMillis()
             val d = Reminders.due(et.text.toString(), now)
             val overdue = d != null && !cb.isChecked && d < now
+            val soon = d != null && !cb.isChecked && !overdue && d - now < 60 * 60_000L
             info.text = when {
                 d == null -> ""
                 overdue -> "просрочено · " + Reminders.label(d)
                 else -> Reminders.label(d)
             }
-            // Overdue tasks are marked in red.
-            info.setTextColor(if (overdue) Color.RED else variant())
+            // Red when the deadline has passed, amber when less than an hour is left.
+            info.setTextColor(
+                when {
+                    overdue -> Color.RED
+                    soon -> Color.parseColor("#F9A825")
+                    else -> variant()
+                },
+            )
         }
 
         val due = MaterialButton(this)
@@ -754,10 +806,11 @@ class SettingsActivity : AppCompatActivity() {
         val fg = textField(getString(R.string.s_style_text), "#141413")
         val fg2 = textField(getString(R.string.s_style_text2), "#5E5D59")
         val ac = textField(getString(R.string.s_style_accent), "#D97757")
-        for (f in listOf(name, bg, fg, fg2, ac)) {
-            val lp = LinearLayout.LayoutParams(MATCH, WRAP)
-            lp.topMargin = px(8)
-            col.addView(f, lp)
+        col.addView(name, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) })
+        // Each colour field has its own palette of swatches under it: tap a colour, the field fills itself.
+        for (f in listOf(bg, fg, fg2, ac)) {
+            col.addView(f, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) })
+            paletteRow(col, f)
         }
         caption(col, R.string.s_style_radius)
         val radius = choice(
@@ -1246,6 +1299,7 @@ class SettingsActivity : AppCompatActivity() {
             Reminders.saveTasks(this, currentTasks())
             uiPrefs.edit()
                 .putBoolean("notify_lesson", notifyLessonSw.isChecked)
+                .putBoolean("notify_morning", notifyMorningSw.isChecked)
                 .putBoolean("notify_after", notifyAfterSw.isChecked)
                 .putInt("notify_lead", notifyLeadSl.value.toInt())
                 .apply()
