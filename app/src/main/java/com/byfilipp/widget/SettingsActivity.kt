@@ -25,6 +25,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.TimePicker
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -47,7 +48,7 @@ import com.google.android.material.textfield.TextInputLayout
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
  * floating glass navigation capsule with page slides. The palette tab opens the theme choice.
  * The schedule is one column: a card per day with numbered lessons. The last tab holds the
- * after-school tasks: checkboxes, text, and the deadline written in the text.
+ * after-school tasks: a checkbox, the text, and a deadline set with the day and time pickers.
  * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
@@ -466,9 +467,69 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Reminders page: checkboxes, text, deadline label ----------
+    // ---------- Reminders page: checkboxes, text, deadline by day and time ----------
 
-    /** One after-school task row: checkbox, text, deadline label, delete. */
+    /**
+     * Deadline picker: a day of the week (or none), an optional time, and a time picker.
+     * The result is written at the end of the task text as "до 12:33 среды" (or "до пятницы").
+     */
+    private fun showDeadlineDialog(et: EditText, onDone: () -> Unit) {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(px(20), px(8), px(20), 0)
+        hint(col, "День недели")
+
+        val dayLabels = listOf("Без дня", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+        val dayWords = listOf("", "понедельника", "вторника", "среды", "четверга", "пятницы", "субботы", "воскресенья")
+        val group = MaterialButtonToggleGroup(this)
+        group.isSingleSelection = true
+        group.isSelectionRequired = true
+        val ids = mutableListOf<Int>()
+        for (l in dayLabels) {
+            val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            b.id = View.generateViewId()
+            b.text = l
+            group.addView(b, LinearLayout.LayoutParams(0, WRAP, 1f))
+            ids.add(b.id)
+        }
+        group.check(ids[0])
+        col.addView(group)
+
+        val useTime = CheckBox(this)
+        useTime.text = "Со временем"
+        useTime.isChecked = true
+        val lpt = LinearLayout.LayoutParams(WRAP, WRAP)
+        lpt.topMargin = px(8)
+        col.addView(useTime, lpt)
+
+        val tp = TimePicker(this)
+        tp.setIs24HourView(true)
+        tp.hour = 14
+        tp.minute = 0
+        col.addView(tp)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Срок")
+            .setView(col)
+            .setPositiveButton(R.string.s_apply) { _, _ ->
+                val dayWord = dayWords[ids.indexOf(group.checkedButtonId).coerceAtLeast(0)]
+                val time = if (useTime.isChecked) String.format("%02d:%02d", tp.hour, tp.minute) else ""
+                val due = when {
+                    dayWord.isEmpty() && time.isEmpty() -> ""
+                    dayWord.isEmpty() -> "до $time"
+                    time.isEmpty() -> "до $dayWord"
+                    else -> "до $time $dayWord"
+                }
+                // Replace an old "до ..." part at the end of the text, then add the new one.
+                val base = et.text.toString().replace(Regex("""\s*до\s.*$""", RegexOption.IGNORE_CASE), "").trim()
+                et.setText(listOf(base, due).filter { it.isNotEmpty() }.joinToString(" "))
+                onDone()
+            }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
+    }
+
+    /** One after-school task row: checkbox, text, deadline label, "Срок" and delete buttons. */
     private fun addReminderRow(t: Task) {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
@@ -483,7 +544,7 @@ class SettingsActivity : AppCompatActivity() {
         col.orientation = LinearLayout.VERTICAL
         val et = EditText(this)
         et.setText(t.text)
-        et.hint = "Например: сделать математику до пятницы"
+        et.hint = "Например: сделать математику"
         et.textSize = 15f
         col.addView(et, LinearLayout.LayoutParams(MATCH, WRAP))
         val info = TextView(this)
@@ -491,12 +552,6 @@ class SettingsActivity : AppCompatActivity() {
         info.setTextColor(variant())
         col.addView(info, LinearLayout.LayoutParams(MATCH, WRAP))
         row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
-
-        val del = MaterialButton(this)
-        del.text = "✕"
-        del.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-        del.setTextColor(primary())
-        row.addView(del)
 
         val entry = Triple(cb, et, info)
         fun refreshInfo() {
@@ -508,6 +563,20 @@ class SettingsActivity : AppCompatActivity() {
                 else -> Reminders.label(d)
             }
         }
+
+        val due = MaterialButton(this)
+        due.text = "Срок"
+        due.backgroundTintList = ColorStateList.valueOf(secondaryContainer())
+        due.setTextColor(onSecondaryContainer())
+        due.setOnClickListener { showDeadlineDialog(et) { refreshInfo() } }
+        row.addView(due)
+
+        val del = MaterialButton(this)
+        del.text = "✕"
+        del.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+        del.setTextColor(primary())
+        row.addView(del)
+
         et.doAfterTextChanged { refreshInfo() }
         cb.setOnCheckedChangeListener { _, _ -> refreshInfo() }
         del.setOnClickListener {
@@ -521,7 +590,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun buildRemindersPage(page: LinearLayout) {
         val card = card(page, R.string.s_nav_reminders, R.drawable.ic_nav_note)
-        hint(card, "Отмечай выполненное. Срок пиши в тексте: «до пятницы», «до 14:00», «до 12:33 среды».")
+        hint(card, "Отмечай выполненное. Срок выбирай кнопкой «Срок»: день недели и время.")
 
         reminderBox = LinearLayout(this)
         reminderBox.orientation = LinearLayout.VERTICAL
