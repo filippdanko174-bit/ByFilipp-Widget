@@ -46,9 +46,8 @@ import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating glass navigation capsule with page slides. The palette tab opens the theme choice.
- * The schedule is one column: a card per day with numbered lessons. The last tab holds the
- * after-school tasks: a checkbox, the text, and a deadline set with the day and time pickers.
+ * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, reminders,
+ * info (last, with the notification settings). One "Сохранить" button saves everything.
  * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
@@ -69,6 +68,11 @@ class SettingsActivity : AppCompatActivity() {
     // After-school tasks: each row is its checkbox, its text field and its deadline label.
     private lateinit var reminderBox: LinearLayout
     private val reminderRows = mutableListOf<Triple<CheckBox, EditText, TextView>>()
+
+    // Notification settings (Info tab).
+    private lateinit var notifyLessonSw: MaterialSwitch
+    private lateinit var notifyAfterSw: MaterialSwitch
+    private lateinit var notifyLeadSl: Slider
 
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
@@ -184,13 +188,14 @@ class SettingsActivity : AppCompatActivity() {
         return Choice(g, ids)
     }
 
-    private fun switchRow(parent: LinearLayout, titleRes: Int, checked: Boolean): MaterialSwitch {
+    /** A switch row with a plain text title. */
+    private fun switchRowText(parent: LinearLayout, title: String, checked: Boolean): MaterialSwitch {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(0, px(6), 0, px(6))
         val t = TextView(this)
-        t.setText(titleRes)
+        t.text = title
         t.textSize = 16f
         row.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
         val sw = MaterialSwitch(this)
@@ -199,6 +204,9 @@ class SettingsActivity : AppCompatActivity() {
         parent.addView(row)
         return sw
     }
+
+    private fun switchRow(parent: LinearLayout, titleRes: Int, checked: Boolean): MaterialSwitch =
+        switchRowText(parent, getString(titleRes), checked)
 
     private fun slider(parent: LinearLayout, titleRes: Int, from: Int, to: Int, v: Int, suffix: String): Slider {
         val tv = TextView(this)
@@ -448,6 +456,26 @@ class SettingsActivity : AppCompatActivity() {
         row.addView(t2, LinearLayout.LayoutParams(0, WRAP, 1f))
         actions.addView(row)
 
+        // Notifications card: lesson alerts, the after-school list, and the lead time.
+        val notify = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
+        val nPrefs = Notify.prefs(this)
+        notifyLessonSw = switchRowText(notify, "Перед уроком", nPrefs.getBoolean("notify_lesson", true))
+        notifyAfterSw = switchRowText(notify, "После уроков: список задач", nPrefs.getBoolean("notify_after", true))
+        val leadTv = TextView(this)
+        leadTv.textSize = 15f
+        leadTv.setPadding(0, px(12), 0, 0)
+        notifyLeadSl = Slider(this)
+        notifyLeadSl.valueFrom = 0f
+        notifyLeadSl.valueTo = 30f
+        notifyLeadSl.stepSize = 1f
+        notifyLeadSl.value = nPrefs.getInt("notify_lead", 5).coerceIn(0, 30).toFloat()
+        fun upd() { leadTv.text = "За сколько минут до урока: ${notifyLeadSl.value.toInt()}" }
+        upd()
+        notifyLeadSl.addOnChangeListener { _, _, _ -> upd() }
+        notify.addView(leadTv)
+        notify.addView(notifyLeadSl, LinearLayout.LayoutParams(MATCH, WRAP))
+        hint(notify, "Уведомления приходят, даже когда приложение закрыто. Точное время нужно разрешить в настройках.")
+
         // Help card.
         val help = card(page, R.string.s_nav_info, R.drawable.ic_nav_calendar)
         body(help, R.string.s_info_howto)
@@ -590,7 +618,8 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun buildRemindersPage(page: LinearLayout) {
         val card = card(page, R.string.s_nav_reminders, R.drawable.ic_nav_note)
-        hint(card, "Отмечай выполненное. Срок выбирай кнопкой «Срок»: день недели и время.")
+        hint(card, "Отмечай выполненное. Срок выбирай кнопкой «Срок»: день недели и время. " +
+            "Сохраняется кнопкой «Сохранить» внизу.")
 
         reminderBox = LinearLayout(this)
         reminderBox.orientation = LinearLayout.VERTICAL
@@ -603,17 +632,6 @@ class SettingsActivity : AppCompatActivity() {
         val lpa = LinearLayout.LayoutParams(MATCH, WRAP)
         lpa.topMargin = px(10)
         card.addView(add, lpa)
-
-        val save = pill(R.string.s_save, true)
-        save.setOnClickListener {
-            val tasks = reminderRows.map { Task(it.first.isChecked, it.second.text.toString().trim()) }
-            Reminders.saveTasks(this, tasks)
-            ScheduleWidget.updateAll(this)
-            Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
-        }
-        val lps = LinearLayout.LayoutParams(MATCH, WRAP)
-        lps.topMargin = px(8)
-        card.addView(save, lps)
     }
 
     // ---------- Styles ----------
@@ -990,7 +1008,7 @@ class SettingsActivity : AppCompatActivity() {
         val frame = FrameLayout(this)
         root.addView(frame, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        // Page 0: style, look and content
+        // Page 0: widget style, look and content
         val (p0, c0) = page()
         val styleCard = card(c0, R.string.s_style, R.drawable.ic_nav_palette)
         val hs = HorizontalScrollView(this)
@@ -1054,13 +1072,13 @@ class SettingsActivity : AppCompatActivity() {
         }
         loadSchedule(store.scheduleText)
 
-        // Page 3: info, in cards
+        // Page 3: after-school tasks
         val (p3, c3) = page()
-        buildInfoPage(c3)
+        buildRemindersPage(c3)
 
-        // Page 4: after-school tasks
+        // Page 4: info, last, with the notification settings
         val (p4, c4) = page()
-        buildRemindersPage(c4)
+        buildInfoPage(c4)
 
         val pages = listOf(p0, p1, p2, p3, p4)
         for (p in pages) {
@@ -1077,10 +1095,10 @@ class SettingsActivity : AppCompatActivity() {
 
         val nav = FloatingNav(
             this,
-            listOf("Виджет", "Звонки", "Расписание", "Инфо", "Напоминания"),
+            listOf("Виджет", "Звонки", "Расписание", "Напоминания", "Инфо"),
             listOf(
                 R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar,
-                R.drawable.ic_nav_info, R.drawable.ic_nav_note,
+                R.drawable.ic_nav_note, R.drawable.ic_nav_info,
             ),
         ) { }
         nav.attachPages(pages)
@@ -1140,6 +1158,13 @@ class SettingsActivity : AppCompatActivity() {
                     countdown = cdSw.isChecked,
                 ),
             )
+            // Reminders and notification settings are saved with the same button.
+            Reminders.saveTasks(this, reminderRows.map { Task(it.first.isChecked, it.second.text.toString().trim()) })
+            uiPrefs.edit()
+                .putBoolean("notify_lesson", notifyLessonSw.isChecked)
+                .putBoolean("notify_after", notifyAfterSw.isChecked)
+                .putInt("notify_lead", notifyLeadSl.value.toInt())
+                .apply()
             ScheduleWidget.updateAll(this)
             if (hasWidget) {
                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
