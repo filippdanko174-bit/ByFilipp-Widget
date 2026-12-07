@@ -500,6 +500,7 @@ class SettingsActivity : AppCompatActivity() {
     /**
      * Deadline picker: a day of the week (or none), an optional time, and a time picker.
      * The result is written at the end of the task text as "до 12:33 среды" (or "до пятницы").
+     * The chosen day is also written in words under the day buttons.
      */
     private fun showDeadlineDialog(et: EditText, onDone: () -> Unit) {
         val col = LinearLayout(this)
@@ -507,8 +508,16 @@ class SettingsActivity : AppCompatActivity() {
         col.setPadding(px(20), px(8), px(20), 0)
         hint(col, "День недели")
 
-        val dayLabels = listOf("Без дня", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+        val dayLabels = listOf("Нет", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+        val dayFull = listOf("без дня", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
         val dayWords = listOf("", "понедельника", "вторника", "среды", "четверга", "пятницы", "субботы", "воскресенья")
+
+        val chosen = TextView(this)
+        chosen.textSize = 15f
+        chosen.typeface = Typeface.DEFAULT_BOLD
+        chosen.setTextColor(primary())
+        chosen.setPadding(0, px(6), 0, px(4))
+
         val group = MaterialButtonToggleGroup(this)
         group.isSingleSelection = true
         group.isSelectionRequired = true
@@ -517,11 +526,24 @@ class SettingsActivity : AppCompatActivity() {
             val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
             b.id = View.generateViewId()
             b.text = l
+            // Readable labels: an explicit colour, a small size and no inner padding so all eight fit.
+            b.setTextColor(onSecondaryContainer())
+            b.textSize = 12f
+            b.setPadding(0, 0, 0, 0)
+            b.minWidth = 0
+            b.minimumWidth = 0
             group.addView(b, LinearLayout.LayoutParams(0, WRAP, 1f))
             ids.add(b.id)
         }
         group.check(ids[0])
         col.addView(group)
+        fun showChosen() {
+            val i = ids.indexOf(group.checkedButtonId).coerceAtLeast(0)
+            chosen.text = "Выбрано: ${dayFull[i]}"
+        }
+        showChosen()
+        group.addOnButtonCheckedListener { _, _, checked -> if (checked) showChosen() }
+        col.addView(chosen)
 
         val useTime = CheckBox(this)
         useTime.text = "Со временем"
