@@ -111,13 +111,14 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- After-school reminders: shown after the last lesson, tap to edit. -->
+        <!-- After-school reminders: shown after the last lesson, tap to edit.
+             Up to 10 lines, so the header and all three tasks fit, even when a task wraps. -->
         <TextView
             android:id="@+id/reminders"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:maxLines="3"
+            android:maxLines="10"
             android:ellipsize="end"
             android:textSize="13sp"
             android:visibility="gone" />
