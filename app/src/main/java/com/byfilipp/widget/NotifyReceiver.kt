@@ -14,9 +14,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Notifications: "lesson starts soon", the list of unfinished after-school tasks, and "the deadline
- * of a task is in an hour". All of them can be switched off, and the lesson lead time is set in
- * the app (Info tab) under "Уведомления".
+ * Notifications: "lesson starts soon", the morning list of tasks before the first lesson, the list of
+ * unfinished after-school tasks, and "the deadline of a task is in an hour". All of them can be
+ * switched off, and the lesson lead time is set in the app (Info tab) under "Уведомления".
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -25,6 +25,7 @@ class NotifyReceiver : BroadcastReceiver() {
             Notify.ACTION -> {
                 when {
                     intent.getBooleanExtra("after", false) -> Notify.showAfterSchool(context)
+                    intent.getBooleanExtra("morning", false) -> Notify.showMorning(context)
                     intent.hasExtra("task") -> Notify.showTaskDue(context, intent.getStringExtra("task").orEmpty())
                     else -> Notify.show(
                         context,
@@ -52,11 +53,13 @@ object Notify {
     private const val CHANNEL = "lessons"
     private const val AFTER_DELAY_MS = 60_000L
     private const val TASK_LEAD_MS = 60 * 60_000L
+    private const val MORNING_LEAD_MS = 40 * 60_000L
 
     /** Notification settings, saved from the Info tab. */
     fun prefs(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
     fun lessonOn(ctx: Context) = prefs(ctx).getBoolean("notify_lesson", true)
     fun afterOn(ctx: Context) = prefs(ctx).getBoolean("notify_after", true)
+    fun morningOn(ctx: Context) = prefs(ctx).getBoolean("notify_morning", true)
     fun leadMinutes(ctx: Context) = prefs(ctx).getInt("notify_lead", 5).coerceIn(0, 30)
 
     /** Finds the next lesson start ahead of time and sets the alarm for the lead time before it. */
@@ -93,8 +96,41 @@ object Notify {
     }
 
     /**
+     * Before the first lesson of the nearest day that has lessons: 40 minutes ahead, the list of the
+     * day's unfinished tasks. Only the next one is scheduled; after it fires, the next one is set.
+     */
+    fun scheduleMorning(
+        ctx: Context,
+        sched: Map<Int, List<Lesson>>,
+        bellsByDay: Map<Int, List<Slot>>,
+        nowMs: Long,
+    ) {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val pi = morningIntent(ctx)
+        if (!morningOn(ctx)) {
+            am.cancel(pi)
+            return
+        }
+        for (k in 0..7) {
+            val d = today.plusDays(k.toLong())
+            val ls = sched[d.dayOfWeek.value].orEmpty()
+            val bells = bellsByDay[d.dayOfWeek.value].orEmpty()
+            if (minOf(ls.size, bells.size) == 0) continue
+            val first = d.atStartOfDay(zone).plusMinutes(bells[0].start.toLong()).toInstant().toEpochMilli()
+            val at = first - MORNING_LEAD_MS
+            if (at > nowMs) {
+                setAlarm(am, at, pi)
+                return
+            }
+        }
+        am.cancel(pi)
+    }
+
+    /**
      * After the last lesson of the next day that has lessons (today if it is not over yet):
-     * one alarm, one minute after the last bell. Replaces any earlier one.
+     * one alarm, one minute after the last bell. Replaces any earlier one. Also sets the morning alarm.
      */
     fun scheduleAfterSchool(
         ctx: Context,
@@ -106,6 +142,7 @@ object Notify {
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = afterIntent(ctx)
+        scheduleMorning(ctx, sched, bellsByDay, nowMs)
         if (!afterOn(ctx)) {
             am.cancel(pi)
             return
@@ -170,6 +207,13 @@ object Notify {
         )
     }
 
+    private fun morningIntent(ctx: Context): PendingIntent {
+        val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("morning", true)
+        return PendingIntent.getBroadcast(
+            ctx, 81, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
     private fun taskIntent(ctx: Context, text: String): PendingIntent {
         val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("task", text)
         return PendingIntent.getBroadcast(
@@ -195,6 +239,28 @@ object Notify {
             .setAutoCancel(true)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(time.hashCode(), n)
+    }
+
+    /** Before the first lesson: the day's unfinished tasks, with their deadlines. */
+    fun showMorning(ctx: Context) {
+        val now = System.currentTimeMillis()
+        val tasks = Reminders.loadTasks(ctx).filter { !it.done && it.text.isNotBlank() }
+        channel(ctx)
+        val title = if (tasks.isEmpty()) "Сегодня без задач" else "Сегодня задач: ${tasks.size}"
+        val lines = tasks.take(8).joinToString("\n") { t ->
+            val d = t.deadline(now)
+            val tail = if (d == null) "" else if (d < now) " — просрочено" else " — ${Reminders.label(d)}"
+            "• ${t.text}$tail"
+        }
+        val body = if (tasks.isEmpty()) "Удачного дня!" else lines
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_nav_bell)
+            .setContentTitle(title)
+            .setContentText(if (tasks.isEmpty()) "Удачного дня!" else tasks.first().text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(4243, n)
     }
 
     /** One hour before a task deadline. */
