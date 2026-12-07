@@ -393,9 +393,11 @@ open class ScheduleWidget : AppWidgetProvider() {
 
             text(R.id.title, m.title, fg, if (tiny) 13f else if (small) 16f else if (large) 30f else 24f)
 
-            // The encouragement / end-of-day line or the time and teacher line. Hidden on the 1x1 size.
-            text(R.id.sub, m.sub, fg2, if (small) 11f else 13f)
-            rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || tiny) View.GONE else View.VISIBLE)
+            // The lesson note, if there is one for this subject, replaces the time and teacher line.
+            val note = Notes.forTitle(Notes.load(ctx), m.title)
+            val subText = if (note != null) "📝 $note" else m.sub
+            text(R.id.sub, subText, fg2, if (small) 11f else 13f)
+            rv.setViewVisibility(R.id.sub, if (subText.isEmpty() || tiny) View.GONE else View.VISIBLE)
 
             // Countdown: plain text, rounded down to minutes, refreshed once a minute. It is never
             // negative: an expired countdown is simply not shown.
