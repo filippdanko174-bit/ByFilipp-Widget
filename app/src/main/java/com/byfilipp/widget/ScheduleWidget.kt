@@ -15,7 +15,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -43,7 +42,7 @@ open class ScheduleWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_TICK,
+            ACTION_TICK, ACTION_MINUTE,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
@@ -58,11 +57,14 @@ open class ScheduleWidget : AppWidgetProvider() {
     }
 
     override fun onDisabled(context: Context) {
-        context.getSystemService(AlarmManager::class.java).cancel(tickIntent(context))
+        val am = context.getSystemService(AlarmManager::class.java)
+        am.cancel(tickIntent(context))
+        am.cancel(minuteIntent(context))
     }
 
     companion object {
         const val ACTION_TICK = "com.byfilipp.widget.TICK"
+        const val ACTION_MINUTE = "com.byfilipp.widget.MINUTE"
         private const val ACTION_EXACT_STATE =
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
 
@@ -91,13 +93,18 @@ open class ScheduleWidget : AppWidgetProvider() {
             val styles = store.customStyles()
             val now = System.currentTimeMillis()
             var next = Long.MAX_VALUE
+            var countdownActive = false
             for (id in ids) {
                 val cfg = store.loadCfg(id)
                 val m = Planner.build(ctx, now, cfg, sched, bells)
                 mgr.updateAppWidget(id, render(ctx, mgr, id, cfg, m, now, styles))
                 next = minOf(next, m.refreshAt)
+                val end = m.cdEnd
+                if (end != null && end > now && cfg.countdown) countdownActive = true
             }
             scheduleTick(ctx, next)
+            // While a countdown is shown, the text is refreshed once a minute (no alarm-clock icon).
+            if (countdownActive) scheduleMinute(ctx, now + 60_000L) else ctx.getSystemService(AlarmManager::class.java).cancel(minuteIntent(ctx))
             // Notifications follow the schedule and the tasks: after school, and an hour before deadlines.
             Notify.scheduleAfterSchool(ctx, sched, bells, now)
             Notify.scheduleTaskDue(ctx, now)
@@ -106,6 +113,12 @@ open class ScheduleWidget : AppWidgetProvider() {
         private fun tickIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
             ctx, 0,
             Intent(ctx, ScheduleWidget::class.java).setAction(ACTION_TICK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        private fun minuteIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
+            ctx, 80,
+            Intent(ctx, ScheduleWidget::class.java).setAction(ACTION_MINUTE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -129,6 +142,34 @@ open class ScheduleWidget : AppWidgetProvider() {
                 } catch (e2: SecurityException) {
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
                 }
+            }
+        }
+
+        /** The minute refresh for the countdown: a plain alarm, so no icon appears in the status bar. */
+        private fun scheduleMinute(ctx: Context, at: Long) {
+            val am = ctx.getSystemService(AlarmManager::class.java)
+            val pi = minuteIntent(ctx)
+            try {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                }
+            } catch (e: SecurityException) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            }
+        }
+
+        /**
+         * The time left as text, rounded down to whole minutes: "12 мин", "1:05", "меньше минуты".
+         * Never negative: an expired countdown is not shown at all.
+         */
+        private fun leftText(leftMs: Long): String {
+            val minutes = leftMs / 60_000L
+            return when {
+                leftMs < 60_000L -> "меньше минуты"
+                minutes < 60 -> "$minutes мин"
+                else -> "${minutes / 60}:${String.format("%02d", minutes % 60)}"
             }
         }
 
@@ -356,16 +397,14 @@ open class ScheduleWidget : AppWidgetProvider() {
             text(R.id.sub, m.sub, fg2, if (small) 11f else 13f)
             rv.setViewVisibility(R.id.sub, if (m.sub.isEmpty() || tiny) View.GONE else View.VISIBLE)
 
-            // Countdown: only while the end is in the future, so it never goes below zero.
+            // Countdown: plain text, rounded down to minutes, refreshed once a minute. It is never
+            // negative: an expired countdown is simply not shown.
             val cdEnd = m.cdEnd
             if (cdEnd != null && cdEnd > nowMs && cfg.countdown) {
                 rv.setViewVisibility(R.id.cdRow, View.VISIBLE)
                 val cdSp = if (tiny) 10f else if (small) 11f else 13f
-                text(R.id.cdLabel, m.cdLabel.orEmpty(), fg2, cdSp)
-                rv.setTextColor(R.id.cd, fg)
-                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, cdSp * cfg.scale / 100f)
-                rv.setChronometerCountDown(R.id.cd, true)
-                rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (cdEnd - nowMs), null, true)
+                text(R.id.cdLabel, "${m.cdLabel.orEmpty()} ${leftText(cdEnd - nowMs)}", fg2, cdSp)
+                rv.setViewVisibility(R.id.cd, View.GONE)
             } else {
                 rv.setViewVisibility(R.id.cdRow, View.GONE)
             }
