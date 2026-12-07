@@ -66,6 +66,9 @@ class SettingsActivity : AppCompatActivity() {
     private val dayRowViews = Array(6) { mutableListOf<LinearLayout>() }
     private val dayFields = Array(6) { mutableListOf<TextInputEditText>() }
 
+    // Lesson notes: one field per subject, saved with the main button.
+    private val noteFields = LinkedHashMap<String, TextInputLayout>()
+
     // After-school tasks: each row is its checkbox, its text field and its deadline label.
     private lateinit var reminderBox: LinearLayout
     private val reminderRows = mutableListOf<Triple<CheckBox, EditText, TextView>>()
@@ -935,6 +938,21 @@ class SettingsActivity : AppCompatActivity() {
         return sb.toString()
     }
 
+    /** The card "Заметки к урокам": one note field per subject of the schedule. */
+    private fun buildNotesCard(page: LinearLayout, scheduleText: String) {
+        val subjects = Parse.schedule(scheduleText).values.flatten().map { it.subject }.distinct()
+        if (subjects.isEmpty()) return
+        val saved = Notes.load(this)
+        val card = cardText(page, "Заметки к урокам", R.drawable.ic_nav_note)
+        hint(card, "Заметка появляется на виджете рядом с уроком. Например: контрольная 12 декабря.")
+        noteFields.clear()
+        for (s in subjects) {
+            val til = textField(s, saved[s].orEmpty())
+            card.addView(til, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) })
+            noteFields[s] = til
+        }
+    }
+
     private fun showImportDialog() {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
@@ -1189,7 +1207,7 @@ class SettingsActivity : AppCompatActivity() {
         val tfSec = BellSection(c1, R.string.s_bells_tf, bellMap[2].orEmpty())
         val satSec = BellSection(c1, R.string.s_bells_sat, bellMap[6].orEmpty())
 
-        // Page 2: schedule, one column: a card per day with numbered lessons
+        // Page 2: schedule, one column: a card per day with numbered lessons, then the notes per subject
         val (p2, c2) = page()
         val schedInfo = card(c2, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
         hint(schedInfo, "Каждый день — свой список уроков. В строке пиши: Предмет | Учитель.")
@@ -1208,6 +1226,7 @@ class SettingsActivity : AppCompatActivity() {
             dc.addView(add, lpa)
         }
         loadSchedule(store.scheduleText)
+        buildNotesCard(c2, store.scheduleText)
 
         // Page 3: after-school tasks
         val (p3, c3) = page()
@@ -1295,8 +1314,9 @@ class SettingsActivity : AppCompatActivity() {
                     countdown = cdSw.isChecked,
                 ),
             )
-            // Reminders and notification settings are saved with the same button.
+            // Reminders, lesson notes and notification settings are saved with the same button.
             Reminders.saveTasks(this, currentTasks())
+            Notes.save(this, noteFields.mapValues { fieldText(it.value) })
             uiPrefs.edit()
                 .putBoolean("notify_lesson", notifyLessonSw.isChecked)
                 .putBoolean("notify_morning", notifyMorningSw.isChecked)
