@@ -98,8 +98,9 @@ open class ScheduleWidget : AppWidgetProvider() {
                 next = minOf(next, m.refreshAt)
             }
             scheduleTick(ctx, next)
-            // The "after school" notification follows the schedule and the widget refresh.
+            // Notifications follow the schedule and the tasks: after school, and an hour before deadlines.
             Notify.scheduleAfterSchool(ctx, sched, bells, now)
+            Notify.scheduleTaskDue(ctx, now)
         }
 
         private fun tickIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
@@ -369,11 +370,18 @@ open class ScheduleWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.cdRow, View.GONE)
             }
 
-            // After-school reminders: shown after the last lesson, unfinished ones first; tapping opens the editor.
+            // After-school reminders: shown after the last lesson; a "Задачи done/total" counter,
+            // unfinished ones first; tapping opens the editor.
             val tasks = Reminders.loadTasks(ctx)
             if (isAfterSchool(m.label) && tasks.isNotEmpty() && !tiny) {
+                val doneCount = tasks.count { it.done }
                 val shown = tasks.sortedBy { it.done }.take(3).joinToString("\n") { reminderLine(it, nowMs) }
-                text(R.id.reminders, "📌\n$shown", fg, if (small) 11f else 13f)
+                text(
+                    R.id.reminders,
+                    "📌 Задачи $doneCount/${tasks.size}\n$shown",
+                    fg,
+                    if (small) 11f else 13f,
+                )
                 rv.setViewVisibility(R.id.reminders, View.VISIBLE)
                 val edit = PendingIntent.getActivity(
                     ctx, id + 1000, Intent(ctx, ReminderActivity::class.java),
