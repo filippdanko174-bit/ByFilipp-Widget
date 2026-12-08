@@ -14,9 +14,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Notifications: "lesson starts soon", the morning list of tasks before the first lesson, the list of
- * unfinished after-school tasks, and "the deadline of a task is in an hour". All of them can be
- * switched off, and the lesson lead time is set in the app (Info tab) under "Уведомления".
+ * Notifications: "lesson starts soon", the end of a chosen lesson, the morning list of tasks, the list
+ * of unfinished after-school tasks, and "the deadline of a task is in an hour". All of them can be
+ * switched off in the app; the "Уведомления" tab holds the lesson-end choice and the test.
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -26,6 +26,11 @@ class NotifyReceiver : BroadcastReceiver() {
                 when {
                     intent.getBooleanExtra("after", false) -> Notify.showAfterSchool(context)
                     intent.getBooleanExtra("morning", false) -> Notify.showMorning(context)
+                    intent.hasExtra("endlesson") -> Notify.showEndLesson(
+                        context,
+                        intent.getIntExtra("endlesson", 0),
+                        intent.getStringExtra("subject").orEmpty(),
+                    )
                     intent.hasExtra("task") -> Notify.showTaskDue(context, intent.getStringExtra("task").orEmpty())
                     else -> Notify.show(
                         context,
@@ -55,12 +60,15 @@ object Notify {
     private const val TASK_LEAD_MS = 60 * 60_000L
     private const val MORNING_LEAD_MS = 40 * 60_000L
 
-    /** Notification settings, saved from the Info tab. */
+    /** Notification settings, saved from the Info tab and the "Уведомления" tab. */
     fun prefs(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
     fun lessonOn(ctx: Context) = prefs(ctx).getBoolean("notify_lesson", true)
     fun afterOn(ctx: Context) = prefs(ctx).getBoolean("notify_after", true)
     fun morningOn(ctx: Context) = prefs(ctx).getBoolean("notify_morning", true)
     fun leadMinutes(ctx: Context) = prefs(ctx).getInt("notify_lead", 5).coerceIn(0, 30)
+
+    /** The number of the lesson whose end gets a notification (1..9), or 0 when off. */
+    fun endLessonNo(ctx: Context) = prefs(ctx).getInt("notify_end_lesson", 0).coerceIn(0, 9)
 
     /** Finds the next lesson start ahead of time and sets the alarm for the lead time before it. */
     fun schedule(
@@ -129,8 +137,41 @@ object Notify {
     }
 
     /**
+     * The end of the chosen lesson (for example the 8th): the nearest day that has that lesson, at its
+     * end time. Only the next one is scheduled; after it fires, the next one is set.
+     */
+    fun scheduleEndLesson(
+        ctx: Context,
+        sched: Map<Int, List<Lesson>>,
+        bellsByDay: Map<Int, List<Slot>>,
+        nowMs: Long,
+    ) {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val no = endLessonNo(ctx)
+        if (no == 0) {
+            am.cancel(endLessonIntent(ctx, 0, ""))
+            return
+        }
+        for (k in 0..7) {
+            val d = today.plusDays(k.toLong())
+            val ls = sched[d.dayOfWeek.value].orEmpty()
+            val bells = bellsByDay[d.dayOfWeek.value].orEmpty()
+            if (minOf(ls.size, bells.size) < no) continue
+            val end = d.atStartOfDay(zone).plusMinutes(bells[no - 1].end.toLong()).toInstant().toEpochMilli()
+            if (end > nowMs) {
+                setAlarm(am, end, endLessonIntent(ctx, no, ls[no - 1].subject))
+                return
+            }
+        }
+        am.cancel(endLessonIntent(ctx, 0, ""))
+    }
+
+    /**
      * After the last lesson of the next day that has lessons (today if it is not over yet):
-     * one alarm, one minute after the last bell. Replaces any earlier one. Also sets the morning alarm.
+     * one alarm, one minute after the last bell. Replaces any earlier one. Also sets the morning alarm
+     * and the end-of-lesson alarm.
      */
     fun scheduleAfterSchool(
         ctx: Context,
@@ -143,6 +184,7 @@ object Notify {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = afterIntent(ctx)
         scheduleMorning(ctx, sched, bellsByDay, nowMs)
+        scheduleEndLesson(ctx, sched, bellsByDay, nowMs)
         if (!afterOn(ctx)) {
             am.cancel(pi)
             return
@@ -214,6 +256,15 @@ object Notify {
         )
     }
 
+    private fun endLessonIntent(ctx: Context, no: Int, subject: String): PendingIntent {
+        val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION)
+            .putExtra("endlesson", no)
+            .putExtra("subject", subject)
+        return PendingIntent.getBroadcast(
+            ctx, 82, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
     private fun taskIntent(ctx: Context, text: String): PendingIntent {
         val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("task", text)
         return PendingIntent.getBroadcast(
@@ -239,6 +290,30 @@ object Notify {
             .setAutoCancel(true)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(time.hashCode(), n)
+    }
+
+    /** At the end of the chosen lesson. */
+    fun showEndLesson(ctx: Context, no: Int, subject: String) {
+        channel(ctx)
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_nav_bell)
+            .setContentTitle("Урок $no закончился")
+            .setContentText(if (subject.isEmpty()) "Перемена" else subject)
+            .setAutoCancel(true)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(4245, n)
+    }
+
+    /** A test notification, sent from the "Уведомления" tab to check that they arrive. */
+    fun showTest(ctx: Context) {
+        channel(ctx)
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_nav_bell)
+            .setContentTitle("Тест уведомлений")
+            .setContentText("Если ты это видишь — уведомления работают.")
+            .setAutoCancel(true)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(4246, n)
     }
 
     /** Before the first lesson: the day's unfinished tasks, with their deadlines. */
