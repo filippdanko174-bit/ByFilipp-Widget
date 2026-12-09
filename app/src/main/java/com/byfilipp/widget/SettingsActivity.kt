@@ -45,6 +45,10 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
@@ -548,9 +552,9 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Signals tab: the end of a chosen lesson, the test, the status ----------
+    // ---------- Signals tab: the end of a chosen lesson, the tests, the status ----------
 
-    /** Whether notifications are allowed and whether exact alarms are allowed, as text. */
+    /** Whether notifications are allowed, exact alarms are allowed, and when the next signal is due. */
     private fun notifyStatusText(): String {
         val notif = if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             "разрешены"
@@ -564,7 +568,19 @@ class SettingsActivity : AppCompatActivity() {
         } else {
             "выключены — без них уведомления могут приходить с задержкой"
         }
-        return "Уведомления: $notif\nТочные будильники: $exact"
+        val now = System.currentTimeMillis()
+        val next = Notify.nextEndLessonAt(this, store.schedule(), store.bells(), now)
+        val nextText = when {
+            Notify.endLessonNo(this) == 0 -> "сигнал выключен"
+            next == null -> "в расписании нет урока с этим номером"
+            else -> {
+                val fmt = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale("ru"))
+                Instant.ofEpochMilli(next).atZone(ZoneId.systemDefault()).format(fmt)
+            }
+        }
+        return "Уведомления: $notif\n" +
+            "Точные будильники: $exact\n" +
+            "Следующий сигнал в конце урока: $nextText"
     }
 
     private fun buildNotifyPage(page: LinearLayout) {
@@ -597,6 +613,16 @@ class SettingsActivity : AppCompatActivity() {
         val lpt = LinearLayout.LayoutParams(MATCH, px(52))
         lpt.topMargin = px(12)
         c.addView(test, lpt)
+
+        val alarmTest = pill(R.string.s_save, false)
+        alarmTest.text = "Проверить будильник через минуту"
+        alarmTest.setOnClickListener {
+            Notify.scheduleAlarmTest(this, 60_000L)
+            Toast.makeText(this, "Жди уведомление через минуту", Toast.LENGTH_LONG).show()
+        }
+        val lpa = LinearLayout.LayoutParams(MATCH, px(52))
+        lpa.topMargin = px(8)
+        c.addView(alarmTest, lpa)
 
         notifyStatus = TextView(this)
         notifyStatus.textSize = 14f
@@ -1300,7 +1326,7 @@ class SettingsActivity : AppCompatActivity() {
         val (p4, c4) = page()
         buildInfoPage(c4)
 
-        // Page 5: signals: the end of a chosen lesson, the test, the status
+        // Page 5: signals: the end of a chosen lesson, the tests, the status
         val (p5, c5) = page()
         buildNotifyPage(c5)
 
@@ -1393,6 +1419,8 @@ class SettingsActivity : AppCompatActivity() {
                 .putInt("notify_end_lesson", endLessonSlider.value.toInt())
                 .apply()
             ScheduleWidget.updateAll(this)
+            // The status shows the new next signal time, so it is updated after the settings are stored.
+            notifyStatus.text = notifyStatusText()
             if (hasWidget) {
                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
             }
