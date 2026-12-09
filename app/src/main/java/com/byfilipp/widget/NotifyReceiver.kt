@@ -9,15 +9,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * Notifications: "lesson starts soon", the end of a chosen lesson, the morning list of tasks, the list
- * of unfinished after-school tasks, and task reminders: a day before, an hour before, at the deadline,
- * and then every hour for a day while the task is not done. Each kind can be switched off in the
- * "Сигналы" tab; the settings are saved automatically.
+ * of unfinished after-school tasks, task reminders (a day before, an hour before, at the deadline, and
+ * then every hour for a day while the task is not done), and the weekly summary on Sunday at 20:00.
+ * The settings are in the "Сигналы" tab and are saved automatically.
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -25,6 +26,7 @@ class NotifyReceiver : BroadcastReceiver() {
         when (intent.action) {
             Notify.ACTION -> {
                 when {
+                    intent.getBooleanExtra("weekly", false) -> Notify.showWeekly(context)
                     intent.getBooleanExtra("alarmtest", false) -> Notify.showAlarmTest(context)
                     intent.getBooleanExtra("after", false) -> Notify.showAfterSchool(context)
                     intent.getBooleanExtra("morning", false) -> Notify.showMorning(context)
@@ -209,8 +211,8 @@ object Notify {
 
     /**
      * After the last lesson of the next day that has lessons (today if it is not over yet):
-     * one alarm, one minute after the last bell. Replaces any earlier one. Also sets the morning alarm
-     * and the end-of-lesson alarm.
+     * one alarm, one minute after the last bell. Replaces any earlier one. Also sets the morning alarm,
+     * the end-of-lesson alarm and the weekly summary.
      */
     fun scheduleAfterSchool(
         ctx: Context,
@@ -224,6 +226,7 @@ object Notify {
         val pi = afterIntent(ctx)
         scheduleMorning(ctx, sched, bellsByDay, nowMs)
         scheduleEndLesson(ctx, sched, bellsByDay, nowMs)
+        scheduleWeekly(ctx, nowMs)
         if (!afterOn(ctx)) {
             am.cancel(pi)
             return
@@ -244,6 +247,22 @@ object Notify {
             }
         }
         am.cancel(pi)
+    }
+
+    /** The weekly summary: the next Sunday at 20:00. Always on. */
+    fun scheduleWeekly(ctx: Context, nowMs: Long) {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        for (k in 0..7) {
+            val d = today.plusDays(k.toLong())
+            if (d.dayOfWeek != DayOfWeek.SUNDAY) continue
+            val at = d.atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+            if (at > nowMs) {
+                setAlarm(am, at, weeklyIntent(ctx))
+                return
+            }
+        }
     }
 
     /** Sets an alarm that shows the "alarm test" notification after [delayMs] milliseconds. */
@@ -329,6 +348,13 @@ object Notify {
         )
     }
 
+    private fun weeklyIntent(ctx: Context): PendingIntent {
+        val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("weekly", true)
+        return PendingIntent.getBroadcast(
+            ctx, 84, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
     private fun endLessonIntent(ctx: Context, no: Int, subject: String): PendingIntent {
         val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION)
             .putExtra("endlesson", no)
@@ -359,7 +385,7 @@ object Notify {
     private fun channel(ctx: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(CHANNEL, "Сигналы уроков и задач", NotificationManager.IMPORTANCE_HIGH)
-            ch.description = "Конец урока, перед уроком, задачи"
+            ch.description = "Конец урока, перед уроком, задачи, итоги недели"
             ch.enableVibration(true)
             ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
@@ -410,6 +436,28 @@ object Notify {
         channel(ctx)
         val n = builder(ctx, "Тест уведомлений", "Если ты это видишь — уведомления работают.").build()
         ctx.getSystemService(NotificationManager::class.java).notify(4246, n)
+    }
+
+    /**
+     * Sunday evening: how many tasks are done and how many are overdue right now. The summary is about the
+     * current state of the list, because tasks do not keep the date they were done.
+     */
+    fun showWeekly(ctx: Context) {
+        channel(ctx)
+        val now = System.currentTimeMillis()
+        val tasks = Reminders.loadTasks(ctx).filter { it.text.isNotBlank() }
+        val total = tasks.size
+        val done = tasks.count { it.done }
+        val overdue = tasks.count { !it.done && (it.deadline(now)?.let { d -> d < now } ?: false) }
+        val body = when {
+            total == 0 -> "Задач пока нет. Добавь их в приложении, на вкладке «Задачи»."
+            overdue == 0 -> "Выполнено: $done из $total. Просроченных нет, так держать!"
+            else -> "Выполнено: $done из $total. Просрочено: $overdue. Отметь задачи в приложении, вкладка «Задачи»."
+        }
+        val n = builder(ctx, "Итоги недели", body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(4248, n)
     }
 
     /** Before the first lesson: the day's unfinished tasks, with their deadlines. */
