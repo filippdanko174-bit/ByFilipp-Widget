@@ -16,7 +16,7 @@ import java.time.ZoneId
 /**
  * Notifications: "lesson starts soon", the end of a chosen lesson, the morning list of tasks, the list
  * of unfinished after-school tasks, and "the deadline of a task is in an hour". All of them can be
- * switched off in the app; the "Сигналы" tab holds the lesson-end choice and the test.
+ * switched off in the app; the "Сигналы" tab holds the lesson-end choice, the test and the status.
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -24,6 +24,7 @@ class NotifyReceiver : BroadcastReceiver() {
         when (intent.action) {
             Notify.ACTION -> {
                 when {
+                    intent.getBooleanExtra("alarmtest", false) -> Notify.showAlarmTest(context)
                     intent.getBooleanExtra("after", false) -> Notify.showAfterSchool(context)
                     intent.getBooleanExtra("morning", false) -> Notify.showMorning(context)
                     intent.hasExtra("endlesson") -> Notify.showEndLesson(
@@ -139,6 +140,28 @@ object Notify {
         am.cancel(pi)
     }
 
+    /** The moment of the next end of the chosen lesson, or null when it is off or not in the schedule. */
+    fun nextEndLessonAt(
+        ctx: Context,
+        sched: Map<Int, List<Lesson>>,
+        bellsByDay: Map<Int, List<Slot>>,
+        nowMs: Long,
+    ): Long? {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val no = endLessonNo(ctx)
+        if (no == 0) return null
+        for (k in 0..7) {
+            val d = today.plusDays(k.toLong())
+            val ls = sched[d.dayOfWeek.value].orEmpty()
+            val bells = bellsByDay[d.dayOfWeek.value].orEmpty()
+            if (minOf(ls.size, bells.size) < no) continue
+            val end = d.atStartOfDay(zone).plusMinutes(bells[no - 1].end.toLong()).toInstant().toEpochMilli()
+            if (end > nowMs) return end
+        }
+        return null
+    }
+
     /**
      * The end of the chosen lesson (for example the 8th): the nearest day that has that lesson, at its
      * end time. Only the next one is scheduled; after it fires, the next one is set.
@@ -210,6 +233,12 @@ object Notify {
         am.cancel(pi)
     }
 
+    /** Sets an alarm that shows the "alarm test" notification after [delayMs] milliseconds. */
+    fun scheduleAlarmTest(ctx: Context, delayMs: Long) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        setAlarm(am, System.currentTimeMillis() + delayMs, alarmTestIntent(ctx))
+    }
+
     /**
      * One hour before the nearest unfinished task deadline: a notification about that task.
      * Only the nearest one is scheduled; after it fires, the next one is set.
@@ -268,6 +297,13 @@ object Notify {
         )
     }
 
+    private fun alarmTestIntent(ctx: Context): PendingIntent {
+        val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("alarmtest", true)
+        return PendingIntent.getBroadcast(
+            ctx, 83, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
     private fun taskIntent(ctx: Context, text: String): PendingIntent {
         val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("task", text)
         return PendingIntent.getBroadcast(
@@ -316,6 +352,13 @@ object Notify {
             if (subject.isEmpty()) "Перемена" else subject,
         ).build()
         ctx.getSystemService(NotificationManager::class.java).notify(4245, n)
+    }
+
+    /** The alarm test from the "Сигналы" tab: the alarm itself fired on time. */
+    fun showAlarmTest(ctx: Context) {
+        channel(ctx)
+        val n = builder(ctx, "Будильник сработал", "Значит будильники приложения работают.").build()
+        ctx.getSystemService(NotificationManager::class.java).notify(4247, n)
     }
 
     /** A test notification, sent from the "Сигналы" tab to check that they arrive. */
