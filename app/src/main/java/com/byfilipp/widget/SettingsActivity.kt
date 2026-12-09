@@ -55,9 +55,9 @@ import java.util.Locale
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
  * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, tasks,
- * info, signals. Tasks and notification settings are saved automatically; the schedule, the bells
- * and the widget look are saved with the "Сохранить" button. Launched without a widget id it edits
- * the defaults (id 0).
+ * signals, info (info is always the last). Tasks and notification settings are saved automatically;
+ * the schedule, the bells and the widget look are saved with the "Сохранить" button. Launched without
+ * a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -639,7 +639,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun buildNotifyPage(page: LinearLayout) {
-        val c = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
+        val c = cardText(page, "Сигналы", R.drawable.ic_nav_bell)
         hint(c, "Сигнал в конце выбранного урока: приходит уведомление «Урок N закончился».")
 
         val endLabel = TextView(this)
@@ -1394,13 +1394,13 @@ class SettingsActivity : AppCompatActivity() {
         val (p3, c3) = page()
         buildRemindersPage(c3)
 
-        // Page 4: info, with the notification settings
+        // Page 4: signals: the end of a chosen lesson, the task reminders, the tests, the status
         val (p4, c4) = page()
-        buildInfoPage(c4)
+        buildNotifyPage(c4)
 
-        // Page 5: signals: the end of a chosen lesson, the task reminders, the tests, the status
+        // Page 5: info, always the last tab (it holds the notification switches, so it is built after signals)
         val (p5, c5) = page()
-        buildNotifyPage(c5)
+        buildInfoPage(c5)
 
         val pages = listOf(p0, p1, p2, p3, p4, p5)
         for (p in pages) {
@@ -1417,10 +1417,10 @@ class SettingsActivity : AppCompatActivity() {
 
         val nav = FloatingNav(
             this,
-            listOf("Виджет", "Звонки", "Расписание", "Задачи", "Инфо", "Сигналы"),
+            listOf("Виджет", "Звонки", "Расписание", "Задачи", "Сигналы", "Инфо"),
             listOf(
                 R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar,
-                R.drawable.ic_nav_note, R.drawable.ic_nav_info, R.drawable.ic_nav_bell,
+                R.drawable.ic_nav_note, R.drawable.ic_nav_bell, R.drawable.ic_nav_info,
             ),
         ) { }
         nav.attachPages(pages)
