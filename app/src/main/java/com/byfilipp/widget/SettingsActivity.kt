@@ -53,11 +53,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, tasks, signals,
- * settings, info (info is always the last). Tasks and notification settings are saved automatically;
- * the schedule, the bells and the widget look are saved with the "Сохранить" button. Launched without
- * a widget id it edits the defaults (id 0).
+ * Material 3 settings screen. Five sections in the bottom bar: widget, schedule, tasks, notifications and info.
+ * Each section is a menu of sub-sections; tapping one opens its page with a back arrow.
+ * Tasks and notification settings are saved automatically; the schedule, the bells and the widget look
+ * are saved with the "Сохранить" button. Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -68,6 +67,28 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var styleHolder: LinearLayout
     private var selectedStyle = Styles.MATERIAL
     private val styleIds = HashMap<Int, String>()
+
+    // The five sections of the bottom bar.
+    private lateinit var widgetTab: MainTab
+    private lateinit var scheduleTab: MainTab
+    private lateinit var tasksTab: MainTab
+    private lateinit var notifyTab: MainTab
+    private lateinit var infoTab: MainTab
+
+    // Widget look and content: read on save.
+    private lateinit var themeCh: Choice
+    private lateinit var alphaSl: Slider
+    private lateinit var scaleSl: Slider
+    private lateinit var upCh: Choice
+    private lateinit var teacherSw: MaterialSwitch
+    private lateinit var timesSw: MaterialSwitch
+    private lateinit var headerSw: MaterialSwitch
+    private lateinit var cdSw: MaterialSwitch
+
+    // Bell times: Monday, Tuesday to Friday, Saturday. Read on save.
+    private lateinit var monSec: BellSection
+    private lateinit var tfSec: BellSection
+    private lateinit var satSec: BellSection
 
     // Schedule editor: per day (Mon..Sat) a list of lesson rows.
     private lateinit var dayBoxes: Array<LinearLayout>
@@ -81,14 +102,14 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var reminderBox: LinearLayout
     private val reminderRows = mutableListOf<Triple<CheckBox, EditText, TextView>>()
 
-    // Settings tab: notification switches and the lead time, and the lock screen switch.
+    // Notification switches and the lead time.
     private lateinit var notifyLessonSw: MaterialSwitch
     private lateinit var notifyAfterSw: MaterialSwitch
     private lateinit var notifyMorningSw: MaterialSwitch
     private lateinit var notifyLeadSl: Slider
     private lateinit var lockScreenSw: MaterialSwitch
 
-    // Signals tab: after which lesson to announce the end (0 = off, 1..9 = lesson number), and the task reminders.
+    // End-of-lesson signal (0 = off, 1..9 = lesson number) and the task reminders.
     private lateinit var endLessonSlider: Slider
     private lateinit var notifyStatus: TextView
     private lateinit var taskDaySw: MaterialSwitch
@@ -325,13 +346,115 @@ class SettingsActivity : AppCompatActivity() {
         })
     }
 
-    private fun page(): Pair<ScrollView, LinearLayout> {
-        val sv = ScrollView(this)
+    // ---------- Sections and their sub-pages ----------
+
+    /** A bottom-bar section: a menu of sub-sections; tapping one opens its page with a back arrow. */
+    private inner class MainTab {
+        val root = FrameLayout(this@SettingsActivity)
+        private val menu = LinearLayout(this@SettingsActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), px(4), px(16), px(16))
+        }
+        private val menuScroll = ScrollView(this@SettingsActivity).apply {
+            addView(menu, ViewGroup.LayoutParams(MATCH, WRAP))
+        }
+        private val contentFrame = FrameLayout(this@SettingsActivity)
+        private val detailTitle = TextView(this@SettingsActivity).apply {
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(onSecondaryContainer())
+        }
+        private val backBtn = MaterialButton(this@SettingsActivity).apply {
+            text = "←"
+            cornerRadius = px(28)
+            backgroundTintList = ColorStateList.valueOf(secondaryContainer())
+            setTextColor(onSecondaryContainer())
+            setOnClickListener { close() }
+        }
+        private val detailWrap = LinearLayout(this@SettingsActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), px(4), px(16), 0)
+            visibility = View.GONE
+        }
+
+        init {
+            val header = LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, px(8), 0, px(8))
+            }
+            header.addView(backBtn, LinearLayout.LayoutParams(px(52), px(52)))
+            header.addView(detailTitle, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = px(12) })
+            detailWrap.addView(header)
+            detailWrap.addView(contentFrame, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            root.addView(menuScroll, FrameLayout.LayoutParams(MATCH, MATCH))
+            root.addView(detailWrap, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+
+        /** Adds a sub-section: its page is built right away, so the save button can read every field. */
+        fun section(title: String, subtitle: String, build: (LinearLayout) -> Unit) {
+            val sv = ScrollView(this@SettingsActivity)
+            val col = LinearLayout(this@SettingsActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(4), px(4), px(4), px(16))
+            }
+            sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
+            sv.visibility = View.GONE
+            contentFrame.addView(sv, FrameLayout.LayoutParams(MATCH, MATCH))
+            build(col)
+            menu.addView(menuCard(title, subtitle) { open(title, sv) })
+        }
+
+        private fun open(title: String, page: View) {
+            detailTitle.text = title
+            for (i in 0 until contentFrame.childCount) contentFrame.getChildAt(i).visibility = View.GONE
+            page.visibility = View.VISIBLE
+            menuScroll.visibility = View.GONE
+            detailWrap.visibility = View.VISIBLE
+        }
+
+        fun isOpen(): Boolean = detailWrap.visibility == View.VISIBLE
+
+        fun close() {
+            detailWrap.visibility = View.GONE
+            menuScroll.visibility = View.VISIBLE
+        }
+    }
+
+    /** A tonal card with a title, a short description and an arrow; tapping it opens the sub-section. */
+    private fun menuCard(title: String, subtitle: String, onClick: () -> Unit): MaterialCardView {
+        val mc = MaterialCardView(this)
+        mc.radius = px(28).toFloat()
+        mc.cardElevation = 0f
+        mc.strokeWidth = 0
+        mc.setCardBackgroundColor(container())
+        mc.layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) }
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(px(20), px(18), px(20), px(18))
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(px(16), px(4), px(16), px(16))
-        sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
-        return sv to col
+        val t = TextView(this)
+        t.text = title
+        t.textSize = 18f
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.setTextColor(primary())
+        val s = TextView(this)
+        s.text = subtitle
+        s.textSize = 14f
+        s.setTextColor(variant())
+        col.addView(t)
+        col.addView(s)
+        row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val arrow = TextView(this)
+        arrow.text = "›"
+        arrow.textSize = 28f
+        arrow.setTextColor(primary())
+        row.addView(arrow)
+        mc.addView(row)
+        mc.setOnClickListener { onClick() }
+        return mc
     }
 
     // ---------- Automatic saving ----------
@@ -371,6 +494,12 @@ class SettingsActivity : AppCompatActivity() {
         handler.removeCallbacks(autoSaveRunnable)
         doAutoSave()
         super.onPause()
+    }
+
+    /** The back arrow of the phone closes an open sub-page first, and only then leaves the screen. */
+    override fun onBackPressed() {
+        val open = listOf(widgetTab, scheduleTab, tasksTab, notifyTab, infoTab).firstOrNull { it.isOpen() }
+        if (open != null) open.close() else super.onBackPressed()
     }
 
     // ---------- App theme (palette tab) ----------
@@ -426,20 +555,10 @@ class SettingsActivity : AppCompatActivity() {
         )
     }
 
-    // ---------- Settings tab: lock screen, notifications ----------
+    // ---------- Notifications sub-pages ----------
 
-    /** Notification settings and the lock screen item: all the switches of the app in one place. */
-    private fun buildSettingsPage(page: LinearLayout) {
-        // Lock screen: a permanent item with the current lesson and the next task.
-        val lock = cardText(page, "Экран блокировки", R.drawable.ic_nav_palette)
-        val lockPrefs = uiPrefs
-        lockScreenSw = switchRowText(lock, "Показывать урок и задачу на экране блокировки", lockPrefs.getBoolean("lock_screen", false))
-        lockScreenSw.setOnCheckedChangeListener { _, _ -> scheduleAutoSave() }
-        hint(lock, "Постоянное уведомление: что сейчас и что дальше. Обновляется каждую минуту. " +
-            "Чтобы оно было видно без разблокировки, разреши показ уведомлений на экране блокировки " +
-            "в настройках телефона для приложения.")
-
-        // Notifications card: lesson alerts, the morning and after-school lists, and the lead time.
+    /** Notification switches and the lead time: lesson alerts, the morning and after-school lists. */
+    private fun buildNotifyCard(page: LinearLayout) {
         val notify = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
         val nPrefs = Notify.prefs(this)
         notifyLessonSw = switchRowText(notify, "Перед уроком", nPrefs.getBoolean("notify_lesson", true))
@@ -469,7 +588,17 @@ class SettingsActivity : AppCompatActivity() {
             "Уведомления приходят, даже когда приложение закрыто. Точное время нужно разрешить в настройках.")
     }
 
-    // ---------- Info page: cards like the reference design ----------
+    /** Lock screen: a permanent item with the current lesson and the next task. */
+    private fun buildLockCard(page: LinearLayout) {
+        val lock = cardText(page, "Экран блокировки", R.drawable.ic_nav_palette)
+        lockScreenSw = switchRowText(lock, "Показывать урок и задачу на экране блокировки", uiPrefs.getBoolean("lock_screen", false))
+        lockScreenSw.setOnCheckedChangeListener { _, _ -> scheduleAutoSave() }
+        hint(lock, "Постоянное уведомление: что сейчас и что дальше. Обновляется каждую минуту. " +
+            "Чтобы оно было видно без разблокировки, разреши показ уведомлений на экране блокировки " +
+            "в настройках телефона для приложения.")
+    }
+
+    // ---------- Info sub-pages: cards like the reference design ----------
 
     private fun chip(text: String, filled: Boolean): TextView {
         val t = TextView(this)
@@ -546,16 +675,14 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun buildInfoPage(page: LinearLayout) {
-        // Header card: chips, big title, description, support button.
+    /** "About": the name, links, and the two action tiles. */
+    private fun buildInfoHeader(page: LinearLayout) {
         val head = MaterialCardView(this)
         head.radius = px(32).toFloat()
         head.cardElevation = 0f
         head.strokeWidth = 0
         head.setCardBackgroundColor(primaryContainer())
-        val hlp = LinearLayout.LayoutParams(MATCH, WRAP)
-        hlp.topMargin = px(12)
-        head.layoutParams = hlp
+        head.layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) }
         val hc = LinearLayout(this)
         hc.orientation = LinearLayout.VERTICAL
         hc.setPadding(px(22), px(20), px(22), px(22))
@@ -591,8 +718,6 @@ class SettingsActivity : AppCompatActivity() {
         hc.addView(support, LinearLayout.LayoutParams(MATCH, px(52)))
         page.addView(head)
 
-        // Actions card: two tiles.
-        val actions = card(page, R.string.s_nav_info, R.drawable.ic_nav_info)
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         val t1 = tile("Поднять вопрос", "Открыть GitHub issue", R.drawable.ic_nav_info) {
@@ -603,10 +728,13 @@ class SettingsActivity : AppCompatActivity() {
         l1.marginEnd = px(8)
         row.addView(t1, l1)
         row.addView(t2, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val actions = cardText(page, "Связь", R.drawable.ic_nav_info)
         actions.addView(row)
+    }
 
-        // Help card.
-        val help = card(page, R.string.s_nav_info, R.drawable.ic_nav_calendar)
+    /** Help: how to make notifications and alarms work on the phone. */
+    private fun buildHelp(page: LinearLayout) {
+        val help = cardText(page, "Помощь", R.drawable.ic_nav_calendar)
         body(help, R.string.s_info_howto)
         body(help, R.string.s_info_battery)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -624,7 +752,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Signals tab: the end of a chosen lesson, the task reminders, the tests, the status ----------
+    // ---------- Signals: the end of a chosen lesson, the task reminders, the tests, the status ----------
 
     /** Whether notifications are allowed, exact alarms are allowed, and when the next signal is due. */
     private fun notifyStatusText(): String {
@@ -656,7 +784,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun buildNotifyPage(page: LinearLayout) {
-        val c = cardText(page, "Сигналы", R.drawable.ic_nav_bell)
+        val c = cardText(page, "Конец урока и напоминания", R.drawable.ic_nav_bell)
         hint(c, "Сигнал в конце выбранного урока: приходит уведомление «Урок N закончился».")
 
         val endLabel = TextView(this)
@@ -720,7 +848,7 @@ class SettingsActivity : AppCompatActivity() {
         hint(c, "Если тест не пришёл: разреши уведомления для приложения и отключи экономию батареи для него.")
     }
 
-    // ---------- Tasks page: checkboxes, text, deadline by day and time ----------
+    // ---------- Tasks: checkboxes, text, deadline by day and time ----------
 
     /**
      * Deadline picker: a day of the week (or none), an optional time, and a time picker.
@@ -1342,88 +1470,103 @@ class SettingsActivity : AppCompatActivity() {
         val frame = FrameLayout(this)
         root.addView(frame, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        // Page 0: widget style, look and content
-        val (p0, c0) = page()
-        val styleCard = card(c0, R.string.s_style, R.drawable.ic_nav_palette)
-        val hs = HorizontalScrollView(this)
-        hs.isHorizontalScrollBarEnabled = false
-        styleHolder = LinearLayout(this)
-        hs.addView(styleHolder)
-        styleCard.addView(hs, LinearLayout.LayoutParams(MATCH, WRAP))
-        rebuildStyles()
-        val styleButtons = LinearLayout(this)
-        styleButtons.orientation = LinearLayout.HORIZONTAL
-        val newStyle = pill(R.string.s_style_new, false)
-        val delStyle = pill(R.string.s_style_del, false)
-        newStyle.setOnClickListener { showStyleDialog() }
-        delStyle.setOnClickListener { deleteSelectedStyle() }
-        val lb = LinearLayout.LayoutParams(0, WRAP, 1f)
-        lb.marginEnd = px(6)
-        styleButtons.addView(newStyle, lb)
-        styleButtons.addView(delStyle, LinearLayout.LayoutParams(0, WRAP, 1f))
-        val lsb = LinearLayout.LayoutParams(MATCH, WRAP)
-        lsb.topMargin = px(10)
-        styleCard.addView(styleButtons, lsb)
-
-        val look = card(c0, R.string.s_appearance, R.drawable.ic_nav_widget)
-        caption(look, R.string.s_theme)
-        val themeCh = choice(look, listOf(getString(R.string.theme_dark), getString(R.string.theme_light)), cfg.theme)
-        val alphaSl = slider(look, R.string.s_opacity, 10, 100, cfg.alpha, "%")
-        val scaleSl = slider(look, R.string.s_textsize, 80, 140, cfg.scale, "%")
-
-        val content = card(c0, R.string.s_content, R.drawable.ic_nav_calendar)
-        caption(content, R.string.s_upcoming)
-        val upCh = choice(content, (0..5).map { it.toString() }, cfg.upcoming)
-        val teacherSw = switchRow(content, R.string.s_teacher, cfg.teacher)
-        val timesSw = switchRow(content, R.string.s_times, cfg.times)
-        val headerSw = switchRow(content, R.string.s_show_header, cfg.header)
-        val cdSw = switchRow(content, R.string.s_show_cd, cfg.countdown)
-
-        // Page 1: bell times (Mon, Tue-Fri, Sat)
-        val (p1, c1) = page()
         val bellMap = Parse.bellsMap(store.bellsText)
-        val monSec = BellSection(c1, R.string.s_bells_mon, bellMap[1].orEmpty())
-        val tfSec = BellSection(c1, R.string.s_bells_tf, bellMap[2].orEmpty())
-        val satSec = BellSection(c1, R.string.s_bells_sat, bellMap[6].orEmpty())
 
-        // Page 2: schedule, one column: a card per day with numbered lessons, then the notes per subject
-        val (p2, c2) = page()
-        val schedInfo = card(c2, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
-        hint(schedInfo, "Каждый день — свой список уроков. В строке пиши: Предмет | Учитель.")
-        val importBtn = pill(R.string.s_import, false)
-        importBtn.setOnClickListener { showImportDialog() }
-        val lpi = LinearLayout.LayoutParams(MATCH, WRAP)
-        lpi.topMargin = px(8)
-        schedInfo.addView(importBtn, lpi)
-        for (d in 0..5) {
-            val dc = cardText(c2, dayNames[d], R.drawable.ic_nav_calendar)
-            dc.addView(dayBoxes[d])
-            val add = pill(R.string.s_add_lesson, false)
-            add.setOnClickListener { addLesson(d, "") }
-            val lpa = LinearLayout.LayoutParams(MATCH, WRAP)
-            lpa.topMargin = px(8)
-            dc.addView(add, lpa)
+        // Section 1: widget. Sub-sections: style, look, what to show.
+        widgetTab = MainTab()
+        widgetTab.section("Стиль", "Цвета, форма карточки") { col ->
+            val styleCard = card(col, R.string.s_style, R.drawable.ic_nav_palette)
+            val hs = HorizontalScrollView(this)
+            hs.isHorizontalScrollBarEnabled = false
+            styleHolder = LinearLayout(this)
+            hs.addView(styleHolder)
+            styleCard.addView(hs, LinearLayout.LayoutParams(MATCH, WRAP))
+            rebuildStyles()
+            val styleButtons = LinearLayout(this)
+            styleButtons.orientation = LinearLayout.HORIZONTAL
+            val newStyle = pill(R.string.s_style_new, false)
+            val delStyle = pill(R.string.s_style_del, false)
+            newStyle.setOnClickListener { showStyleDialog() }
+            delStyle.setOnClickListener { deleteSelectedStyle() }
+            val lb = LinearLayout.LayoutParams(0, WRAP, 1f)
+            lb.marginEnd = px(6)
+            styleButtons.addView(newStyle, lb)
+            styleButtons.addView(delStyle, LinearLayout.LayoutParams(0, WRAP, 1f))
+            val lsb = LinearLayout.LayoutParams(MATCH, WRAP)
+            lsb.topMargin = px(10)
+            styleCard.addView(styleButtons, lsb)
         }
-        loadSchedule(store.scheduleText)
-        buildNotesCard(c2, store.scheduleText)
+        widgetTab.section("Вид", "Тема, прозрачность, размер текста") { col ->
+            val look = card(col, R.string.s_appearance, R.drawable.ic_nav_widget)
+            caption(look, R.string.s_theme)
+            themeCh = choice(look, listOf(getString(R.string.theme_dark), getString(R.string.theme_light)), cfg.theme)
+            alphaSl = slider(look, R.string.s_opacity, 10, 100, cfg.alpha, "%")
+            scaleSl = slider(look, R.string.s_textsize, 80, 140, cfg.scale, "%")
+        }
+        widgetTab.section("Что показывать", "Уроков вперёд, учитель, время, заголовок") { col ->
+            val content = card(col, R.string.s_content, R.drawable.ic_nav_calendar)
+            caption(content, R.string.s_upcoming)
+            upCh = choice(content, (0..5).map { it.toString() }, cfg.upcoming)
+            teacherSw = switchRow(content, R.string.s_teacher, cfg.teacher)
+            timesSw = switchRow(content, R.string.s_times, cfg.times)
+            headerSw = switchRow(content, R.string.s_show_header, cfg.header)
+            cdSw = switchRow(content, R.string.s_show_cd, cfg.countdown)
+        }
 
-        // Page 3: after-school tasks
-        val (p3, c3) = page()
-        buildRemindersPage(c3)
+        // Section 2: schedule. Sub-sections: bells, lessons by day, notes.
+        scheduleTab = MainTab()
+        scheduleTab.section("Звонки", "Время уроков по дням") { col ->
+            monSec = BellSection(col, R.string.s_bells_mon, bellMap[1].orEmpty())
+            tfSec = BellSection(col, R.string.s_bells_tf, bellMap[2].orEmpty())
+            satSec = BellSection(col, R.string.s_bells_sat, bellMap[6].orEmpty())
+        }
+        scheduleTab.section("Расписание по дням", "Уроки, импорт из дневника") { col ->
+            val schedInfo = card(col, R.string.s_schedule_title, R.drawable.ic_nav_calendar)
+            hint(schedInfo, "Каждый день — свой список уроков. В строке пиши: Предмет | Учитель.")
+            val importBtn = pill(R.string.s_import, false)
+            importBtn.setOnClickListener { showImportDialog() }
+            val lpi = LinearLayout.LayoutParams(MATCH, WRAP)
+            lpi.topMargin = px(8)
+            schedInfo.addView(importBtn, lpi)
+            for (d in 0..5) {
+                val dc = cardText(col, dayNames[d], R.drawable.ic_nav_calendar)
+                dc.addView(dayBoxes[d])
+                val add = pill(R.string.s_add_lesson, false)
+                add.setOnClickListener { addLesson(d, "") }
+                val lpa = LinearLayout.LayoutParams(MATCH, WRAP)
+                lpa.topMargin = px(8)
+                dc.addView(add, lpa)
+            }
+            loadSchedule(store.scheduleText)
+        }
+        scheduleTab.section("Заметки к урокам", "Видны на виджете рядом с уроком") { col ->
+            buildNotesCard(col, store.scheduleText)
+        }
 
-        // Page 4: signals: the end of a chosen lesson, the task reminders, the tests, the status
-        val (p4, c4) = page()
-        buildNotifyPage(c4)
+        // Section 3: tasks.
+        tasksTab = MainTab()
+        tasksTab.section("Список задач", "Отметки, сроки, экспорт и импорт") { col ->
+            buildRemindersPage(col)
+        }
 
-        // Page 5: settings: the lock screen item and the notification switches
-        val (p5, c5) = page()
-        buildSettingsPage(c5)
+        // Section 4: notifications. Sub-sections: before lessons, end of lesson and reminders, lock screen.
+        notifyTab = MainTab()
+        notifyTab.section("Перед уроками", "Напоминание до урока, утренний список") { col ->
+            buildNotifyCard(col)
+        }
+        notifyTab.section("Конец урока и напоминания", "Сигнал в конце урока, задачи, проверка") { col ->
+            buildNotifyPage(col)
+        }
+        notifyTab.section("Экран блокировки", "Урок и задача без разблокировки") { col ->
+            buildLockCard(col)
+        }
 
-        // Page 6: info, always the last tab
-        val (p6, c6) = page()
-        buildInfoPage(c6)
+        // Section 5: info, always the last. Sub-sections: about, help.
+        infoTab = MainTab()
+        infoTab.section("О приложении", "Ссылки, отчёт") { col -> buildInfoHeader(col) }
+        infoTab.section("Помощь", "Как включить уведомления") { col -> buildHelp(col) }
 
-        val pages = listOf(p0, p1, p2, p3, p4, p5, p6)
+        val pages = listOf(widgetTab.root, scheduleTab.root, tasksTab.root, notifyTab.root, infoTab.root)
         for (p in pages) {
             frame.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         }
@@ -1438,10 +1581,10 @@ class SettingsActivity : AppCompatActivity() {
 
         val nav = FloatingNav(
             this,
-            listOf("Виджет", "Звонки", "Расписание", "Задачи", "Сигналы", "Настройки", "Инфо"),
+            listOf("Виджет", "Расписание", "Задачи", "Уведомления", "Инфо"),
             listOf(
-                R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar,
-                R.drawable.ic_nav_note, R.drawable.ic_nav_bell, R.drawable.ic_nav_palette, R.drawable.ic_nav_info,
+                R.drawable.ic_nav_widget, R.drawable.ic_nav_calendar, R.drawable.ic_nav_note,
+                R.drawable.ic_nav_bell, R.drawable.ic_nav_info,
             ),
         ) { }
         nav.attachPages(pages)
@@ -1481,7 +1624,7 @@ class SettingsActivity : AppCompatActivity() {
                 Parse.schedule(schedText)
                 Parse.bellsMap(bellsText)
             } catch (e: IllegalArgumentException) {
-                nav.select(2, true)
+                nav.select(1, true)
                 Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
