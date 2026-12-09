@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.TextPaint
 import android.text.TextUtils
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -85,8 +86,8 @@ object ScheduleImage {
             textSize = 40f
             typeface = Typeface.DEFAULT_BOLD
         }
-        val subjPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF141413.toInt(); textSize = 42f }
-        val teacherPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val subjPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF141413.toInt(); textSize = 42f }
+        val teacherPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF5E5D59.toInt()
             textSize = 33f
             textAlign = Paint.Align.RIGHT
@@ -143,7 +144,7 @@ object ScheduleImage {
     }
 
     /** Cuts [text] with "…" so it fits in [maxWidth] pixels with the given paint. */
-    private fun fit(text: String, paint: Paint, maxWidth: Float): String {
+    private fun fit(text: String, paint: TextPaint, maxWidth: Float): String {
         if (maxWidth <= 0f) return ""
         return TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
     }
