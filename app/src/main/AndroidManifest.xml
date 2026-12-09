@@ -67,6 +67,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- The lock screen item: updated every minute and after a reboot or an app update. -->
+        <receiver
+            android:name=".LockScreenReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.byfilipp.widget.LOCK_TICK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".ScheduleWidget"
             android:exported="true">
