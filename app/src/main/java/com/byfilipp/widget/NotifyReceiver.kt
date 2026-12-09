@@ -15,9 +15,9 @@ import java.time.ZoneId
 
 /**
  * Notifications: "lesson starts soon", the end of a chosen lesson, the morning list of tasks, the list
- * of unfinished after-school tasks, and task deadline reminders (a day before, an hour before, and at
- * the deadline itself). All of them can be switched off in the app; the "Сигналы" tab holds the
- * lesson-end choice, the tests and the status.
+ * of unfinished after-school tasks, and task reminders: a day before, an hour before, at the deadline,
+ * and then every hour for a day while the task is not done. Each kind can be switched off in the
+ * "Сигналы" tab; the settings are saved automatically.
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -80,10 +80,11 @@ object Notify {
     /** The number of the lesson whose end gets a notification (1..9), or 0 when off. */
     fun endLessonNo(ctx: Context) = prefs(ctx).getInt("notify_end_lesson", 0).coerceIn(0, 9)
 
-    /** Task reminders: a day before, an hour before, and at the deadline. On by default. */
+    /** Task reminders, each on by default: a day before, an hour before, at the deadline, then hourly. */
     fun taskDayOn(ctx: Context) = prefs(ctx).getBoolean("task_day", true)
     fun taskHourOn(ctx: Context) = prefs(ctx).getBoolean("task_hour", true)
     fun taskDeadlineOn(ctx: Context) = prefs(ctx).getBoolean("task_deadline", true)
+    fun taskRepeatOn(ctx: Context) = prefs(ctx).getBoolean("task_repeat", true)
 
     /** Finds the next lesson start ahead of time and sets the alarm for the lead time before it. */
     fun schedule(
@@ -252,8 +253,9 @@ object Notify {
     }
 
     /**
-     * Task reminders. For every unfinished task with a deadline, the enabled moments are collected:
-     * a day before ("day"), an hour before ("hour") and at the deadline itself ("deadline").
+     * Task reminders for every unfinished task with a deadline:
+     * - before the deadline: a day before ("day"), an hour before ("hour"), at the deadline ("deadline");
+     * - after the deadline: every hour from the deadline for a day ("repeat"), while the task is not done.
      * Only the earliest future moment is scheduled; after it fires, the next one is set.
      */
     fun scheduleTaskDue(ctx: Context, nowMs: Long) {
@@ -261,15 +263,19 @@ object Notify {
         val pi = taskIntent(ctx, "", "")
         val tasks = Reminders.loadTasks(ctx).filter { !it.done && it.text.isNotBlank() }
         var best: Triple<Long, String, String>? = null
+        fun consider(at: Long, text: String, kind: String) {
+            if (at > nowMs && (best == null || at < best!!.first)) best = Triple(at, text, kind)
+        }
         for (t in tasks) {
             val d = t.deadline(nowMs) ?: continue
-            val moments = listOfNotNull(
-                if (taskDayOn(ctx)) Triple(d - DAY_MS, t.text, "day") else null,
-                if (taskHourOn(ctx)) Triple(d - HOUR_MS, t.text, "hour") else null,
-                if (taskDeadlineOn(ctx)) Triple(d, t.text, "deadline") else null,
-            )
-            for (m in moments) {
-                if (m.first > nowMs && (best == null || m.first < best.first)) best = m
+            if (d >= nowMs) {
+                if (taskDayOn(ctx)) consider(d - DAY_MS, t.text, "day")
+                if (taskHourOn(ctx)) consider(d - HOUR_MS, t.text, "hour")
+                if (taskDeadlineOn(ctx)) consider(d, t.text, "deadline")
+            } else if (taskRepeatOn(ctx) && nowMs - d < DAY_MS) {
+                // The next full hour after the deadline, counted from the deadline itself.
+                val k = (nowMs - d) / HOUR_MS + 1
+                consider(d + k * HOUR_MS, t.text, "repeat")
             }
         }
         val b = best
@@ -339,7 +345,7 @@ object Notify {
         )
     }
 
-    /** kind: "day", "hour" or "deadline" — shown in the notification title. */
+    /** kind: "day", "hour", "deadline" or "repeat" — it sets the notification title. */
     private fun taskIntent(ctx: Context, text: String, kind: String): PendingIntent {
         val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION)
             .putExtra("task", text)
@@ -425,20 +431,27 @@ object Notify {
     }
 
     /**
-     * A task reminder. kind "day": a day before the deadline; "hour": an hour before; "deadline": the
-     * deadline has come (it is not done yet).
+     * A task reminder. The text says what to do and where to mark it done. Nothing is shown when the task
+     * has been marked done in the meantime.
      */
     fun showTaskDue(ctx: Context, text: String, kind: String) {
         if (text.isBlank()) return
+        val stillOpen = Reminders.loadTasks(ctx).any { !it.done && it.text == text }
+        if (!stillOpen) return
         channel(ctx)
-        val d = Reminders.due(text, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val d = Reminders.due(text, now)
         val tail = if (d == null) "" else " · ${Reminders.label(d)}"
         val title = when (kind) {
             "day" -> "Завтра срок"
             "hour" -> "Через час срок"
-            else -> "Срок прошёл, задача не выполнена"
+            "deadline" -> "Срок пришёл"
+            else -> "Задача ещё не выполнена"
         }
-        val n = builder(ctx, title, "$text$tail").build()
+        val body = "Сделай: $text$tail\nПотом отметь задачу выполненной в приложении (вкладка «Задачи»)."
+        val n = builder(ctx, title, body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .build()
         ctx.getSystemService(NotificationManager::class.java).notify(text.hashCode() + kind.hashCode(), n)
     }
 
