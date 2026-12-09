@@ -4,8 +4,8 @@
         android:shortcutId="share_schedule"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="Расписание"
-        android:shortcutLongLabel="Поделиться расписанием">
+        android:shortcutShortLabel="@string/schedule"
+        android:shortcutLongLabel="@string/share_schedule">
         <intent
             android:action="com.byfilipp.widget.SHARE_SCHEDULE"
             android:targetPackage="com.byfilipp.widget"
