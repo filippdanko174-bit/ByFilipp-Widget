@@ -54,8 +54,8 @@ import java.util.Locale
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, tasks,
- * signals, info (info is always the last). Tasks and notification settings are saved automatically;
+ * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, tasks, signals,
+ * settings, info (info is always the last). Tasks and notification settings are saved automatically;
  * the schedule, the bells and the widget look are saved with the "Сохранить" button. Launched without
  * a widget id it edits the defaults (id 0).
  */
@@ -81,11 +81,12 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var reminderBox: LinearLayout
     private val reminderRows = mutableListOf<Triple<CheckBox, EditText, TextView>>()
 
-    // Notification settings (Info tab).
+    // Settings tab: notification switches and the lead time, and the lock screen switch.
     private lateinit var notifyLessonSw: MaterialSwitch
     private lateinit var notifyAfterSw: MaterialSwitch
     private lateinit var notifyMorningSw: MaterialSwitch
     private lateinit var notifyLeadSl: Slider
+    private lateinit var lockScreenSw: MaterialSwitch
 
     // Signals tab: after which lesson to announce the end (0 = off, 1..9 = lesson number), and the task reminders.
     private lateinit var endLessonSlider: Slider
@@ -342,7 +343,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /**
-     * Saves tasks and notification settings, then updates the widgets and the alarms.
+     * Saves tasks and notification settings, then updates the widgets, the alarms and the lock screen item.
      * The schedule and the bells are not touched here: they are saved only with "Сохранить".
      */
     private fun doAutoSave() {
@@ -353,6 +354,7 @@ class SettingsActivity : AppCompatActivity() {
         if (::notifyMorningSw.isInitialized) ed.putBoolean("notify_morning", notifyMorningSw.isChecked)
         if (::notifyAfterSw.isInitialized) ed.putBoolean("notify_after", notifyAfterSw.isChecked)
         if (::notifyLeadSl.isInitialized) ed.putInt("notify_lead", notifyLeadSl.value.toInt())
+        if (::lockScreenSw.isInitialized) ed.putBoolean("lock_screen", lockScreenSw.isChecked)
         if (::endLessonSlider.isInitialized) ed.putInt("notify_end_lesson", endLessonSlider.value.toInt())
         if (::taskDaySw.isInitialized) ed.putBoolean("task_day", taskDaySw.isChecked)
         if (::taskHourSw.isInitialized) ed.putBoolean("task_hour", taskHourSw.isChecked)
@@ -360,6 +362,7 @@ class SettingsActivity : AppCompatActivity() {
         if (::taskRepeatSw.isInitialized) ed.putBoolean("task_repeat", taskRepeatSw.isChecked)
         ed.apply()
         ScheduleWidget.updateAll(this)
+        LockScreen.update(this)
         if (::notifyStatus.isInitialized) notifyStatus.text = notifyStatusText()
     }
 
@@ -421,6 +424,49 @@ class SettingsActivity : AppCompatActivity() {
                 else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
             },
         )
+    }
+
+    // ---------- Settings tab: lock screen, notifications ----------
+
+    /** Notification settings and the lock screen item: all the switches of the app in one place. */
+    private fun buildSettingsPage(page: LinearLayout) {
+        // Lock screen: a permanent item with the current lesson and the next task.
+        val lock = cardText(page, "Экран блокировки", R.drawable.ic_nav_palette)
+        val lockPrefs = uiPrefs
+        lockScreenSw = switchRowText(lock, "Показывать урок и задачу на экране блокировки", lockPrefs.getBoolean("lock_screen", false))
+        lockScreenSw.setOnCheckedChangeListener { _, _ -> scheduleAutoSave() }
+        hint(lock, "Постоянное уведомление: что сейчас и что дальше. Обновляется каждую минуту. " +
+            "Чтобы оно было видно без разблокировки, разреши показ уведомлений на экране блокировки " +
+            "в настройках телефона для приложения.")
+
+        // Notifications card: lesson alerts, the morning and after-school lists, and the lead time.
+        val notify = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
+        val nPrefs = Notify.prefs(this)
+        notifyLessonSw = switchRowText(notify, "Перед уроком", nPrefs.getBoolean("notify_lesson", true))
+        notifyMorningSw = switchRowText(notify, "Утром: задачи на день", nPrefs.getBoolean("notify_morning", true))
+        notifyAfterSw = switchRowText(notify, "После уроков: список задач", nPrefs.getBoolean("notify_after", true))
+        for (sw in listOf(notifyLessonSw, notifyMorningSw, notifyAfterSw)) {
+            sw.setOnCheckedChangeListener { _, _ -> scheduleAutoSave() }
+        }
+        val leadTv = TextView(this)
+        leadTv.textSize = 15f
+        leadTv.setPadding(0, px(12), 0, 0)
+        notifyLeadSl = Slider(this)
+        notifyLeadSl.valueFrom = 0f
+        notifyLeadSl.valueTo = 30f
+        notifyLeadSl.stepSize = 1f
+        notifyLeadSl.value = nPrefs.getInt("notify_lead", 5).coerceIn(0, 30).toFloat()
+        fun upd() { leadTv.text = "За сколько минут до урока: ${notifyLeadSl.value.toInt()}" }
+        upd()
+        notifyLeadSl.addOnChangeListener { _, _, _ -> upd() }
+        notifyLeadSl.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) {}
+            override fun onStopTrackingTouch(slider: Slider) { scheduleAutoSave() }
+        })
+        notify.addView(leadTv)
+        notify.addView(notifyLeadSl, LinearLayout.LayoutParams(MATCH, WRAP))
+        hint(notify, "Утреннее уведомление приходит за 40 минут до первого урока. " +
+            "Уведомления приходят, даже когда приложение закрыто. Точное время нужно разрешить в настройках.")
     }
 
     // ---------- Info page: cards like the reference design ----------
@@ -558,35 +604,6 @@ class SettingsActivity : AppCompatActivity() {
         row.addView(t1, l1)
         row.addView(t2, LinearLayout.LayoutParams(0, WRAP, 1f))
         actions.addView(row)
-
-        // Notifications card: lesson alerts, the morning and after-school lists, and the lead time.
-        val notify = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
-        val nPrefs = Notify.prefs(this)
-        notifyLessonSw = switchRowText(notify, "Перед уроком", nPrefs.getBoolean("notify_lesson", true))
-        notifyMorningSw = switchRowText(notify, "Утром: задачи на день", nPrefs.getBoolean("notify_morning", true))
-        notifyAfterSw = switchRowText(notify, "После уроков: список задач", nPrefs.getBoolean("notify_after", true))
-        for (sw in listOf(notifyLessonSw, notifyMorningSw, notifyAfterSw)) {
-            sw.setOnCheckedChangeListener { _, _ -> scheduleAutoSave() }
-        }
-        val leadTv = TextView(this)
-        leadTv.textSize = 15f
-        leadTv.setPadding(0, px(12), 0, 0)
-        notifyLeadSl = Slider(this)
-        notifyLeadSl.valueFrom = 0f
-        notifyLeadSl.valueTo = 30f
-        notifyLeadSl.stepSize = 1f
-        notifyLeadSl.value = nPrefs.getInt("notify_lead", 5).coerceIn(0, 30).toFloat()
-        fun upd() { leadTv.text = "За сколько минут до урока: ${notifyLeadSl.value.toInt()}" }
-        upd()
-        notifyLeadSl.addOnChangeListener { _, _, _ -> upd() }
-        notifyLeadSl.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(slider: Slider) {}
-            override fun onStopTrackingTouch(slider: Slider) { scheduleAutoSave() }
-        })
-        notify.addView(leadTv)
-        notify.addView(notifyLeadSl, LinearLayout.LayoutParams(MATCH, WRAP))
-        hint(notify, "Утреннее уведомление приходит за 40 минут до первого урока. " +
-            "Уведомления приходят, даже когда приложение закрыто. Точное время нужно разрешить в настройках.")
 
         // Help card.
         val help = card(page, R.string.s_nav_info, R.drawable.ic_nav_calendar)
@@ -1398,11 +1415,15 @@ class SettingsActivity : AppCompatActivity() {
         val (p4, c4) = page()
         buildNotifyPage(c4)
 
-        // Page 5: info, always the last tab (it holds the notification switches, so it is built after signals)
+        // Page 5: settings: the lock screen item and the notification switches
         val (p5, c5) = page()
-        buildInfoPage(c5)
+        buildSettingsPage(c5)
 
-        val pages = listOf(p0, p1, p2, p3, p4, p5)
+        // Page 6: info, always the last tab
+        val (p6, c6) = page()
+        buildInfoPage(c6)
+
+        val pages = listOf(p0, p1, p2, p3, p4, p5, p6)
         for (p in pages) {
             frame.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         }
@@ -1417,10 +1438,10 @@ class SettingsActivity : AppCompatActivity() {
 
         val nav = FloatingNav(
             this,
-            listOf("Виджет", "Звонки", "Расписание", "Задачи", "Сигналы", "Инфо"),
+            listOf("Виджет", "Звонки", "Расписание", "Задачи", "Сигналы", "Настройки", "Инфо"),
             listOf(
                 R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar,
-                R.drawable.ic_nav_note, R.drawable.ic_nav_bell, R.drawable.ic_nav_info,
+                R.drawable.ic_nav_note, R.drawable.ic_nav_bell, R.drawable.ic_nav_palette, R.drawable.ic_nav_info,
             ),
         ) { }
         nav.attachPages(pages)
