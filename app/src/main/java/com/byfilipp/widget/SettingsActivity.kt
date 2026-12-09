@@ -30,6 +30,7 @@ import android.widget.TimePicker
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -48,7 +49,7 @@ import com.google.android.material.textfield.TextInputLayout
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
  * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, reminders,
- * info (last, with the notification settings). One "Сохранить" button saves everything.
+ * info, notifications. One "Сохранить" button saves everything.
  * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
@@ -78,6 +79,10 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var notifyAfterSw: MaterialSwitch
     private lateinit var notifyMorningSw: MaterialSwitch
     private lateinit var notifyLeadSl: Slider
+
+    // Notifications tab: the lesson whose end is announced (0 = off, 1..9 = lesson number).
+    private lateinit var endLessonChoice: Choice
+    private lateinit var notifyStatus: TextView
 
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
@@ -375,7 +380,7 @@ class SettingsActivity : AppCompatActivity() {
         t.typeface = Typeface.DEFAULT_BOLD
         t.setPadding(px(18), px(10), px(18), px(10))
         t.setTextColor(if (filled) onPrimary() else primary())
-        val bg = android.graphics.drawable.GradientDrawable()
+        val bg = GradientDrawable()
         bg.cornerRadius = px(24).toFloat()
         bg.setColor(if (filled) primary() else Color.TRANSPARENT)
         if (!filled) bg.setStroke(px(1), primary())
@@ -388,7 +393,7 @@ class SettingsActivity : AppCompatActivity() {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(px(16), px(16), px(16), px(16))
-        val bg = android.graphics.drawable.GradientDrawable()
+        val bg = GradientDrawable()
         bg.cornerRadius = px(24).toFloat()
         bg.setColor(themeColor(com.google.android.material.R.attr.colorSurface, 0xFFFFFFFF.toInt()))
         col.background = bg
@@ -396,7 +401,7 @@ class SettingsActivity : AppCompatActivity() {
         ic.setImageResource(iconRes)
         ic.setColorFilter(primary())
         ic.setPadding(px(10), px(10), px(10), px(10))
-        val icBg = android.graphics.drawable.GradientDrawable()
+        val icBg = GradientDrawable()
         icBg.cornerRadius = px(16).toFloat()
         icBg.setColor(primaryContainer())
         ic.background = icBg
@@ -541,6 +546,51 @@ class SettingsActivity : AppCompatActivity() {
             lp.topMargin = px(8)
             help.addView(exact, lp)
         }
+    }
+
+    // ---------- Notifications tab: the end of a chosen lesson, the test, the status ----------
+
+    /** Whether notifications are allowed and whether exact alarms are allowed, as text. */
+    private fun notifyStatusText(): String {
+        val notif = if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            "разрешены"
+        } else {
+            "ВЫКЛЮЧЕНЫ — включи в настройках телефона"
+        }
+        val exact = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        ) {
+            "разрешены"
+        } else {
+            "выключены — без них уведомления могут приходить с задержкой"
+        }
+        return "Уведомления: $notif\nТочные будильники: $exact"
+    }
+
+    private fun buildNotifyPage(page: LinearLayout) {
+        val c = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
+        hint(c, "Выбери урок: когда он закончится, придёт уведомление. «Выкл» — не присылать.")
+        caption(c, R.string.s_upcoming)
+        val labels = listOf("Выкл") + (1..9).map { it.toString() }
+        endLessonChoice = choice(c, labels, Notify.endLessonNo(this))
+
+        val test = pill(R.string.s_save, true)
+        test.text = "Проверить уведомление"
+        test.setOnClickListener {
+            Notify.showTest(this)
+            notifyStatus.text = notifyStatusText()
+        }
+        val lpt = LinearLayout.LayoutParams(MATCH, px(52))
+        lpt.topMargin = px(12)
+        c.addView(test, lpt)
+
+        notifyStatus = TextView(this)
+        notifyStatus.textSize = 14f
+        notifyStatus.setTextColor(variant())
+        notifyStatus.setPadding(0, px(12), 0, 0)
+        notifyStatus.text = notifyStatusText()
+        c.addView(notifyStatus)
+        hint(c, "Если тест не пришёл: разреши уведомления для приложения и отключи экономию батареи для него.")
     }
 
     // ---------- Reminders page: checkboxes, text, deadline by day and time ----------
@@ -1232,11 +1282,15 @@ class SettingsActivity : AppCompatActivity() {
         val (p3, c3) = page()
         buildRemindersPage(c3)
 
-        // Page 4: info, last, with the notification settings
+        // Page 4: info, with the notification settings
         val (p4, c4) = page()
         buildInfoPage(c4)
 
-        val pages = listOf(p0, p1, p2, p3, p4)
+        // Page 5: notifications: the end of a chosen lesson, the test, the status
+        val (p5, c5) = page()
+        buildNotifyPage(c5)
+
+        val pages = listOf(p0, p1, p2, p3, p4, p5)
         for (p in pages) {
             frame.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         }
@@ -1251,10 +1305,10 @@ class SettingsActivity : AppCompatActivity() {
 
         val nav = FloatingNav(
             this,
-            listOf("Виджет", "Звонки", "Расписание", "Напоминания", "Инфо"),
+            listOf("Виджет", "Звонки", "Расписание", "Напоминания", "Инфо", "Уведомления"),
             listOf(
                 R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar,
-                R.drawable.ic_nav_note, R.drawable.ic_nav_info,
+                R.drawable.ic_nav_note, R.drawable.ic_nav_info, R.drawable.ic_nav_bell,
             ),
         ) { }
         nav.attachPages(pages)
@@ -1322,6 +1376,7 @@ class SettingsActivity : AppCompatActivity() {
                 .putBoolean("notify_morning", notifyMorningSw.isChecked)
                 .putBoolean("notify_after", notifyAfterSw.isChecked)
                 .putInt("notify_lead", notifyLeadSl.value.toInt())
+                .putInt("notify_end_lesson", endLessonChoice.selected)
                 .apply()
             ScheduleWidget.updateAll(this)
             if (hasWidget) {
