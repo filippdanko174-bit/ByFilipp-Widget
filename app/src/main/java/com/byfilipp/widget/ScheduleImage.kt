@@ -17,7 +17,8 @@ import java.util.Locale
 /**
  * Draws the week's schedule (Monday to Saturday) as one picture, 1080 pixels wide.
  * Each day has its own colour; the header uses the widget's accent. Long names are cut with "…" so
- * nothing runs past the edge. Notes and tasks are not included.
+ * nothing runs past the edge. A small "ByFilipp Widget" mark sits in the bottom right corner.
+ * Notes and tasks are not included.
  */
 object ScheduleImage {
     private const val W = 1080f
@@ -26,6 +27,7 @@ object ScheduleImage {
     private const val LINE_H = 72f
     private const val DAY_HEAD_H = 84f
     private const val DAY_GAP = 28f
+    private const val FOOTER_H = 80f
     private const val NUM_X = PAD + 62f
     private const val TIME_X = PAD + 130f
     private const val SUBJ_X = PAD + 280f
@@ -53,7 +55,7 @@ object ScheduleImage {
             val rows = maxOf(sched[d].orEmpty().size, 1)
             h += DAY_HEAD_H + rows * LINE_H + DAY_GAP
         }
-        h += 40f
+        h += FOOTER_H
 
         val bmp = Bitmap.createBitmap(W.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -140,6 +142,15 @@ object ScheduleImage {
             }
             y += cardH + DAY_GAP
         }
+
+        // The mark in the bottom right corner.
+        val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x99141413.toInt()
+            textSize = 34f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        c.drawText("ByFilipp Widget", W - PAD, h - 30f, mark)
         return bmp
     }
 
