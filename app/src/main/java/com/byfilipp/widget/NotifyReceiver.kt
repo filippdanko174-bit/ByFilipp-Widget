@@ -15,8 +15,9 @@ import java.time.ZoneId
 
 /**
  * Notifications: "lesson starts soon", the end of a chosen lesson, the morning list of tasks, the list
- * of unfinished after-school tasks, and "the deadline of a task is in an hour". All of them can be
- * switched off in the app; the "Сигналы" tab holds the lesson-end choice, the test and the status.
+ * of unfinished after-school tasks, and task deadline reminders (a day before, an hour before, and at
+ * the deadline itself). All of them can be switched off in the app; the "Сигналы" tab holds the
+ * lesson-end choice, the tests and the status.
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -32,7 +33,11 @@ class NotifyReceiver : BroadcastReceiver() {
                         intent.getIntExtra("endlesson", 0),
                         intent.getStringExtra("subject").orEmpty(),
                     )
-                    intent.hasExtra("task") -> Notify.showTaskDue(context, intent.getStringExtra("task").orEmpty())
+                    intent.hasExtra("task") -> Notify.showTaskDue(
+                        context,
+                        intent.getStringExtra("task").orEmpty(),
+                        intent.getStringExtra("kind").orEmpty(),
+                    )
                     else -> Notify.show(
                         context,
                         intent.getStringExtra("subject").orEmpty(),
@@ -61,7 +66,8 @@ object Notify {
     // so the old "lessons" channel (default importance, no pop-up) is left behind.
     private const val CHANNEL = "signals_high"
     private const val AFTER_DELAY_MS = 60_000L
-    private const val TASK_LEAD_MS = 60 * 60_000L
+    private const val DAY_MS = 24 * 60 * 60_000L
+    private const val HOUR_MS = 60 * 60_000L
     private const val MORNING_LEAD_MS = 40 * 60_000L
 
     /** Notification settings, saved from the Info tab and the "Сигналы" tab. */
@@ -73,6 +79,11 @@ object Notify {
 
     /** The number of the lesson whose end gets a notification (1..9), or 0 when off. */
     fun endLessonNo(ctx: Context) = prefs(ctx).getInt("notify_end_lesson", 0).coerceIn(0, 9)
+
+    /** Task reminders: a day before, an hour before, and at the deadline. On by default. */
+    fun taskDayOn(ctx: Context) = prefs(ctx).getBoolean("task_day", true)
+    fun taskHourOn(ctx: Context) = prefs(ctx).getBoolean("task_hour", true)
+    fun taskDeadlineOn(ctx: Context) = prefs(ctx).getBoolean("task_deadline", true)
 
     /** Finds the next lesson start ahead of time and sets the alarm for the lead time before it. */
     fun schedule(
@@ -164,7 +175,8 @@ object Notify {
 
     /**
      * The end of the chosen lesson (for example the 8th): the nearest day that has that lesson, at its
-     * end time. Only the next one is scheduled; after it fires, the next one is set.
+     * end time. It is set as an alarm clock, the same way as the widget's own lesson change, so the
+     * system fires it on time even in power saving. Only the next one is scheduled.
      */
     fun scheduleEndLesson(
         ctx: Context,
@@ -187,7 +199,7 @@ object Notify {
             if (minOf(ls.size, bells.size) < no) continue
             val end = d.atStartOfDay(zone).plusMinutes(bells[no - 1].end.toLong()).toInstant().toEpochMilli()
             if (end > nowMs) {
-                setAlarm(am, end, endLessonIntent(ctx, no, ls[no - 1].subject))
+                setAlarmClock(am, end, endLessonIntent(ctx, no, ls[no - 1].subject), ctx)
                 return
             }
         }
@@ -240,21 +252,32 @@ object Notify {
     }
 
     /**
-     * One hour before the nearest unfinished task deadline: a notification about that task.
-     * Only the nearest one is scheduled; after it fires, the next one is set.
+     * Task reminders. For every unfinished task with a deadline, the enabled moments are collected:
+     * a day before ("day"), an hour before ("hour") and at the deadline itself ("deadline").
+     * Only the earliest future moment is scheduled; after it fires, the next one is set.
      */
     fun scheduleTaskDue(ctx: Context, nowMs: Long) {
         val am = ctx.getSystemService(AlarmManager::class.java)
+        val pi = taskIntent(ctx, "", "")
         val tasks = Reminders.loadTasks(ctx).filter { !it.done && it.text.isNotBlank() }
-        val next = tasks
-            .mapNotNull { t -> t.deadline(nowMs)?.let { t to it } }
-            .filter { it.second - TASK_LEAD_MS > nowMs }
-            .minByOrNull { it.second }
-        if (next == null) {
-            am.cancel(taskIntent(ctx, ""))
+        var best: Triple<Long, String, String>? = null
+        for (t in tasks) {
+            val d = t.deadline(nowMs) ?: continue
+            val moments = listOfNotNull(
+                if (taskDayOn(ctx)) Triple(d - DAY_MS, t.text, "day") else null,
+                if (taskHourOn(ctx)) Triple(d - HOUR_MS, t.text, "hour") else null,
+                if (taskDeadlineOn(ctx)) Triple(d, t.text, "deadline") else null,
+            )
+            for (m in moments) {
+                if (m.first > nowMs && (best == null || m.first < best.first)) best = m
+            }
+        }
+        val b = best
+        if (b == null) {
+            am.cancel(pi)
             return
         }
-        setAlarm(am, next.second - TASK_LEAD_MS, taskIntent(ctx, next.first.text))
+        setAlarm(am, b.first, taskIntent(ctx, b.second, b.third))
     }
 
     private fun setAlarm(am: AlarmManager, at: Long, pi: PendingIntent) {
@@ -262,6 +285,18 @@ object Notify {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } else {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    /**
+     * An alarm clock: the system treats it as the phone's own alarm, so it fires at its time even when
+     * power saving would delay an ordinary alarm. The same mechanism the widget uses for lesson changes.
+     */
+    private fun setAlarmClock(am: AlarmManager, at: Long, pi: PendingIntent, ctx: Context) {
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, pi), pi)
+        } catch (e: SecurityException) {
+            setAlarm(am, at, pi)
         }
     }
 
@@ -304,8 +339,11 @@ object Notify {
         )
     }
 
-    private fun taskIntent(ctx: Context, text: String): PendingIntent {
-        val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION).putExtra("task", text)
+    /** kind: "day", "hour" or "deadline" — shown in the notification title. */
+    private fun taskIntent(ctx: Context, text: String, kind: String): PendingIntent {
+        val intent = Intent(ctx, NotifyReceiver::class.java).setAction(ACTION)
+            .putExtra("task", text)
+            .putExtra("kind", kind)
         return PendingIntent.getBroadcast(
             ctx, 79, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -386,14 +424,22 @@ object Notify {
         ctx.getSystemService(NotificationManager::class.java).notify(4243, n)
     }
 
-    /** One hour before a task deadline. */
-    fun showTaskDue(ctx: Context, text: String) {
+    /**
+     * A task reminder. kind "day": a day before the deadline; "hour": an hour before; "deadline": the
+     * deadline has come (it is not done yet).
+     */
+    fun showTaskDue(ctx: Context, text: String, kind: String) {
         if (text.isBlank()) return
         channel(ctx)
         val d = Reminders.due(text, System.currentTimeMillis())
         val tail = if (d == null) "" else " · ${Reminders.label(d)}"
-        val n = builder(ctx, "Через час срок", "$text$tail").build()
-        ctx.getSystemService(NotificationManager::class.java).notify(text.hashCode(), n)
+        val title = when (kind) {
+            "day" -> "Завтра срок"
+            "hour" -> "Через час срок"
+            else -> "Срок прошёл, задача не выполнена"
+        }
+        val n = builder(ctx, title, "$text$tail").build()
+        ctx.getSystemService(NotificationManager::class.java).notify(text.hashCode() + kind.hashCode(), n)
     }
 
     /** After-school notification: the unfinished tasks, each with its deadline if it has one. */
