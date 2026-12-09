@@ -48,8 +48,8 @@ import com.google.android.material.textfield.TextInputLayout
 
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
- * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, reminders,
- * info, notifications. One "Сохранить" button saves everything.
+ * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, tasks,
+ * info, signals. One "Сохранить" button saves everything.
  * Launched without a widget id it edits the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
@@ -80,8 +80,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var notifyMorningSw: MaterialSwitch
     private lateinit var notifyLeadSl: Slider
 
-    // Notifications tab: the lesson whose end is announced (0 = off, 1..9 = lesson number).
-    private lateinit var endLessonChoice: Choice
+    // Signals tab: after which lesson to announce the end (0 = off, 1..9 = lesson number).
+    private lateinit var endLessonSlider: Slider
     private lateinit var notifyStatus: TextView
 
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
@@ -548,7 +548,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Notifications tab: the end of a chosen lesson, the test, the status ----------
+    // ---------- Signals tab: the end of a chosen lesson, the test, the status ----------
 
     /** Whether notifications are allowed and whether exact alarms are allowed, as text. */
     private fun notifyStatusText(): String {
@@ -569,10 +569,24 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun buildNotifyPage(page: LinearLayout) {
         val c = cardText(page, "Уведомления", R.drawable.ic_nav_bell)
-        hint(c, "Выбери урок: когда он закончится, придёт уведомление. «Выкл» — не присылать.")
-        caption(c, R.string.s_upcoming)
-        val labels = listOf("Выкл") + (1..9).map { it.toString() }
-        endLessonChoice = choice(c, labels, Notify.endLessonNo(this))
+        hint(c, "Сигнал в конце выбранного урока: приходит уведомление «Урок N закончился».")
+
+        val endLabel = TextView(this)
+        endLabel.textSize = 16f
+        endLabel.setPadding(0, px(12), 0, 0)
+        endLessonSlider = Slider(this)
+        endLessonSlider.valueFrom = 0f
+        endLessonSlider.valueTo = 9f
+        endLessonSlider.stepSize = 1f
+        endLessonSlider.value = Notify.endLessonNo(this).toFloat()
+        fun updEnd() {
+            val v = endLessonSlider.value.toInt()
+            endLabel.text = if (v == 0) "Сигнал в конце урока: не присылать" else "Сигнал в конце урока: урок $v"
+        }
+        updEnd()
+        endLessonSlider.addOnChangeListener { _, _, _ -> updEnd() }
+        c.addView(endLabel)
+        c.addView(endLessonSlider, LinearLayout.LayoutParams(MATCH, WRAP))
 
         val test = pill(R.string.s_save, true)
         test.text = "Проверить уведомление"
@@ -593,7 +607,7 @@ class SettingsActivity : AppCompatActivity() {
         hint(c, "Если тест не пришёл: разреши уведомления для приложения и отключи экономию батареи для него.")
     }
 
-    // ---------- Reminders page: checkboxes, text, deadline by day and time ----------
+    // ---------- Tasks page: checkboxes, text, deadline by day and time ----------
 
     /**
      * Deadline picker: a day of the week (or none), an optional time, and a time picker.
@@ -1286,7 +1300,7 @@ class SettingsActivity : AppCompatActivity() {
         val (p4, c4) = page()
         buildInfoPage(c4)
 
-        // Page 5: notifications: the end of a chosen lesson, the test, the status
+        // Page 5: signals: the end of a chosen lesson, the test, the status
         val (p5, c5) = page()
         buildNotifyPage(c5)
 
@@ -1305,7 +1319,7 @@ class SettingsActivity : AppCompatActivity() {
 
         val nav = FloatingNav(
             this,
-            listOf("Виджет", "Звонки", "Расписание", "Напоминания", "Инфо", "Уведомления"),
+            listOf("Виджет", "Звонки", "Расписание", "Задачи", "Инфо", "Сигналы"),
             listOf(
                 R.drawable.ic_nav_widget, R.drawable.ic_nav_bell, R.drawable.ic_nav_calendar,
                 R.drawable.ic_nav_note, R.drawable.ic_nav_info, R.drawable.ic_nav_bell,
@@ -1368,7 +1382,7 @@ class SettingsActivity : AppCompatActivity() {
                     countdown = cdSw.isChecked,
                 ),
             )
-            // Reminders, lesson notes and notification settings are saved with the same button.
+            // Tasks, lesson notes and notification settings are saved with the same button.
             Reminders.saveTasks(this, currentTasks())
             Notes.save(this, noteFields.mapValues { fieldText(it.value) })
             uiPrefs.edit()
@@ -1376,7 +1390,7 @@ class SettingsActivity : AppCompatActivity() {
                 .putBoolean("notify_morning", notifyMorningSw.isChecked)
                 .putBoolean("notify_after", notifyAfterSw.isChecked)
                 .putInt("notify_lead", notifyLeadSl.value.toInt())
-                .putInt("notify_end_lesson", endLessonChoice.selected)
+                .putInt("notify_end_lesson", endLessonSlider.value.toInt())
                 .apply()
             ScheduleWidget.updateAll(this)
             if (hasWidget) {
