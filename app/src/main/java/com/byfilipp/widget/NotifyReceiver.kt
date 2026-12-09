@@ -16,7 +16,7 @@ import java.time.ZoneId
 /**
  * Notifications: "lesson starts soon", the end of a chosen lesson, the morning list of tasks, the list
  * of unfinished after-school tasks, and "the deadline of a task is in an hour". All of them can be
- * switched off in the app; the "Уведомления" tab holds the lesson-end choice and the test.
+ * switched off in the app; the "Сигналы" tab holds the lesson-end choice and the test.
  */
 class NotifyReceiver : BroadcastReceiver() {
 
@@ -55,12 +55,15 @@ class NotifyReceiver : BroadcastReceiver() {
 
 object Notify {
     const val ACTION = "com.byfilipp.widget.NOTIFY_LESSON"
-    private const val CHANNEL = "lessons"
+
+    // A new channel id with high importance: Android does not change the importance of an existing channel,
+    // so the old "lessons" channel (default importance, no pop-up) is left behind.
+    private const val CHANNEL = "signals_high"
     private const val AFTER_DELAY_MS = 60_000L
     private const val TASK_LEAD_MS = 60 * 60_000L
     private const val MORNING_LEAD_MS = 40 * 60_000L
 
-    /** Notification settings, saved from the Info tab and the "Уведомления" tab. */
+    /** Notification settings, saved from the Info tab and the "Сигналы" tab. */
     fun prefs(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
     fun lessonOn(ctx: Context) = prefs(ctx).getBoolean("notify_lesson", true)
     fun afterOn(ctx: Context) = prefs(ctx).getBoolean("notify_after", true)
@@ -272,47 +275,53 @@ object Notify {
         )
     }
 
+    /** High importance: the notification pops up over the screen, makes a sound and vibrates. */
     private fun channel(ctx: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Уроки и задачи", NotificationManager.IMPORTANCE_DEFAULT),
-            )
+            val ch = NotificationChannel(CHANNEL, "Сигналы уроков и задач", NotificationManager.IMPORTANCE_HIGH)
+            ch.description = "Конец урока, перед уроком, задачи"
+            ch.enableVibration(true)
+            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
     }
+
+    /** A notification that pops up (heads-up), with sound and vibration. */
+    private fun builder(ctx: Context, title: String, text: String): NotificationCompat.Builder =
+        NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_nav_bell)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
 
     fun show(ctx: Context, subject: String, time: String) {
         channel(ctx)
         val lead = leadMinutes(ctx)
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_nav_bell)
-            .setContentTitle(if (lead == 0) "Начинается: $subject" else "Через $lead мин: $subject")
-            .setContentText("Начало в $time")
-            .setAutoCancel(true)
-            .build()
+        val n = builder(
+            ctx,
+            if (lead == 0) "Начинается: $subject" else "Через $lead мин: $subject",
+            "Начало в $time",
+        ).build()
         ctx.getSystemService(NotificationManager::class.java).notify(time.hashCode(), n)
     }
 
     /** At the end of the chosen lesson. */
     fun showEndLesson(ctx: Context, no: Int, subject: String) {
         channel(ctx)
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_nav_bell)
-            .setContentTitle("Урок $no закончился")
-            .setContentText(if (subject.isEmpty()) "Перемена" else subject)
-            .setAutoCancel(true)
-            .build()
+        val n = builder(
+            ctx,
+            "Урок $no закончился",
+            if (subject.isEmpty()) "Перемена" else subject,
+        ).build()
         ctx.getSystemService(NotificationManager::class.java).notify(4245, n)
     }
 
-    /** A test notification, sent from the "Уведомления" tab to check that they arrive. */
+    /** A test notification, sent from the "Сигналы" tab to check that they arrive. */
     fun showTest(ctx: Context) {
         channel(ctx)
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_nav_bell)
-            .setContentTitle("Тест уведомлений")
-            .setContentText("Если ты это видишь — уведомления работают.")
-            .setAutoCancel(true)
-            .build()
+        val n = builder(ctx, "Тест уведомлений", "Если ты это видишь — уведомления работают.").build()
         ctx.getSystemService(NotificationManager::class.java).notify(4246, n)
     }
 
@@ -328,12 +337,8 @@ object Notify {
             "• ${t.text}$tail"
         }
         val body = if (tasks.isEmpty()) "Удачного дня!" else lines
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_nav_bell)
-            .setContentTitle(title)
-            .setContentText(if (tasks.isEmpty()) "Удачного дня!" else tasks.first().text)
+        val n = builder(ctx, title, if (tasks.isEmpty()) "Удачного дня!" else tasks.first().text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setAutoCancel(true)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(4243, n)
     }
@@ -344,12 +349,7 @@ object Notify {
         channel(ctx)
         val d = Reminders.due(text, System.currentTimeMillis())
         val tail = if (d == null) "" else " · ${Reminders.label(d)}"
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_nav_bell)
-            .setContentTitle("Через час срок")
-            .setContentText("$text$tail")
-            .setAutoCancel(true)
-            .build()
+        val n = builder(ctx, "Через час срок", "$text$tail").build()
         ctx.getSystemService(NotificationManager::class.java).notify(text.hashCode(), n)
     }
 
@@ -364,12 +364,8 @@ object Notify {
             val tail = if (d == null) "" else if (d < now) " — просрочено" else " — ${Reminders.label(d)}"
             "• ${t.text}$tail"
         }
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_nav_bell)
-            .setContentTitle("После школы: осталось ${tasks.size}")
-            .setContentText(tasks.first().text)
+        val n = builder(ctx, "После школы: осталось ${tasks.size}", tasks.first().text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
-            .setAutoCancel(true)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(4242, n)
     }
