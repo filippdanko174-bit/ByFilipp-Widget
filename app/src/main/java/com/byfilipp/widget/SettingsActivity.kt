@@ -13,6 +13,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
@@ -53,8 +55,9 @@ import java.util.Locale
 /**
  * Material 3 settings screen: edge-to-edge, soft drop shapes, tonal cards, pill buttons and a
  * floating glass navigation capsule with page slides. Tabs: widget, bells, schedule, tasks,
- * info, signals. One "Сохранить" button saves everything.
- * Launched without a widget id it edits the defaults (id 0).
+ * info, signals. Tasks and notification settings are saved automatically; the schedule, the bells
+ * and the widget look are saved with the "Сохранить" button. Launched without a widget id it edits
+ * the defaults (id 0).
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -84,9 +87,17 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var notifyMorningSw: MaterialSwitch
     private lateinit var notifyLeadSl: Slider
 
-    // Signals tab: after which lesson to announce the end (0 = off, 1..9 = lesson number).
+    // Signals tab: after which lesson to announce the end (0 = off, 1..9 = lesson number), and the task reminders.
     private lateinit var endLessonSlider: Slider
     private lateinit var notifyStatus: TextView
+    private lateinit var taskDaySw: MaterialSwitch
+    private lateinit var taskHourSw: MaterialSwitch
+    private lateinit var taskDeadlineSw: MaterialSwitch
+    private lateinit var taskRepeatSw: MaterialSwitch
+
+    // Automatic saving: changes are written a moment after the last one, and when the screen is left.
+    private val handler = Handler(Looper.getMainLooper())
+    private val autoSaveRunnable = Runnable { doAutoSave() }
 
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
@@ -322,6 +333,43 @@ class SettingsActivity : AppCompatActivity() {
         return sv to col
     }
 
+    // ---------- Automatic saving ----------
+
+    /** Writes a change a moment later; repeated changes in between are written once. */
+    private fun scheduleAutoSave() {
+        handler.removeCallbacks(autoSaveRunnable)
+        handler.postDelayed(autoSaveRunnable, 600)
+    }
+
+    /**
+     * Saves tasks and notification settings, then updates the widgets and the alarms.
+     * The schedule and the bells are not touched here: they are saved only with "Сохранить".
+     */
+    private fun doAutoSave() {
+        if (!::reminderBox.isInitialized) return
+        Reminders.saveTasks(this, currentTasks())
+        val ed = uiPrefs.edit()
+        if (::notifyLessonSw.isInitialized) ed.putBoolean("notify_lesson", notifyLessonSw.isChecked)
+        if (::notifyMorningSw.isInitialized) ed.putBoolean("notify_morning", notifyMorningSw.isChecked)
+        if (::notifyAfterSw.isInitialized) ed.putBoolean("notify_after", notifyAfterSw.isChecked)
+        if (::notifyLeadSl.isInitialized) ed.putInt("notify_lead", notifyLeadSl.value.toInt())
+        if (::endLessonSlider.isInitialized) ed.putInt("notify_end_lesson", endLessonSlider.value.toInt())
+        if (::taskDaySw.isInitialized) ed.putBoolean("task_day", taskDaySw.isChecked)
+        if (::taskHourSw.isInitialized) ed.putBoolean("task_hour", taskHourSw.isChecked)
+        if (::taskDeadlineSw.isInitialized) ed.putBoolean("task_deadline", taskDeadlineSw.isChecked)
+        if (::taskRepeatSw.isInitialized) ed.putBoolean("task_repeat", taskRepeatSw.isChecked)
+        ed.apply()
+        ScheduleWidget.updateAll(this)
+        if (::notifyStatus.isInitialized) notifyStatus.text = notifyStatusText()
+    }
+
+    override fun onPause() {
+        // Leaving the screen saves whatever is still waiting.
+        handler.removeCallbacks(autoSaveRunnable)
+        doAutoSave()
+        super.onPause()
+    }
+
     // ---------- App theme (palette tab) ----------
 
     /** Theme choice: system / light / dark, and the wallpaper-colors switch. */
@@ -517,6 +565,9 @@ class SettingsActivity : AppCompatActivity() {
         notifyLessonSw = switchRowText(notify, "Перед уроком", nPrefs.getBoolean("notify_lesson", true))
         notifyMorningSw = switchRowText(notify, "Утром: задачи на день", nPrefs.getBoolean("notify_morning", true))
         notifyAfterSw = switchRowText(notify, "После уроков: список задач", nPrefs.getBoolean("notify_after", true))
+        for (sw in listOf(notifyLessonSw, notifyMorningSw, notifyAfterSw)) {
+            sw.setOnCheckedChangeListener { _, _ -> scheduleAutoSave() }
+        }
         val leadTv = TextView(this)
         leadTv.textSize = 15f
         leadTv.setPadding(0, px(12), 0, 0)
@@ -528,6 +579,10 @@ class SettingsActivity : AppCompatActivity() {
         fun upd() { leadTv.text = "За сколько минут до урока: ${notifyLeadSl.value.toInt()}" }
         upd()
         notifyLeadSl.addOnChangeListener { _, _, _ -> upd() }
+        notifyLeadSl.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) {}
+            override fun onStopTrackingTouch(slider: Slider) { scheduleAutoSave() }
+        })
         notify.addView(leadTv)
         notify.addView(notifyLeadSl, LinearLayout.LayoutParams(MATCH, WRAP))
         hint(notify, "Утреннее уведомление приходит за 40 минут до первого урока. " +
@@ -552,7 +607,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Signals tab: the end of a chosen lesson, the tests, the status ----------
+    // ---------- Signals tab: the end of a chosen lesson, the task reminders, the tests, the status ----------
 
     /** Whether notifications are allowed, exact alarms are allowed, and when the next signal is due. */
     private fun notifyStatusText(): String {
@@ -601,8 +656,23 @@ class SettingsActivity : AppCompatActivity() {
         }
         updEnd()
         endLessonSlider.addOnChangeListener { _, _, _ -> updEnd() }
+        endLessonSlider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) {}
+            override fun onStopTrackingTouch(slider: Slider) { scheduleAutoSave() }
+        })
         c.addView(endLabel)
         c.addView(endLessonSlider, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        // Task reminders: which moments to remind about. Each one is saved as soon as it is changed.
+        caption(c, R.string.s_upcoming)
+        hint(c, "Напоминания о задачах со сроком. Текст уведомления: что сделать и где отметить.")
+        taskDaySw = switchRowText(c, "За сутки до срока", Notify.taskDayOn(this))
+        taskHourSw = switchRowText(c, "За час до срока", Notify.taskHourOn(this))
+        taskDeadlineSw = switchRowText(c, "В момент срока", Notify.taskDeadlineOn(this))
+        taskRepeatSw = switchRowText(c, "После срока: каждый час, сутки", Notify.taskRepeatOn(this))
+        for (sw in listOf(taskDaySw, taskHourSw, taskDeadlineSw, taskRepeatSw)) {
+            sw.setOnCheckedChangeListener { _, _ -> scheduleAutoSave() }
+        }
 
         val test = pill(R.string.s_save, true)
         test.text = "Проверить уведомление"
@@ -766,7 +836,7 @@ class SettingsActivity : AppCompatActivity() {
         due.text = "Срок"
         due.backgroundTintList = ColorStateList.valueOf(secondaryContainer())
         due.setTextColor(onSecondaryContainer())
-        due.setOnClickListener { showDeadlineDialog(et) { refreshInfo() } }
+        due.setOnClickListener { showDeadlineDialog(et) { refreshInfo(); scheduleAutoSave() } }
         row.addView(due)
 
         val del = MaterialButton(this)
@@ -775,11 +845,12 @@ class SettingsActivity : AppCompatActivity() {
         del.setTextColor(primary())
         row.addView(del)
 
-        et.doAfterTextChanged { refreshInfo() }
-        cb.setOnCheckedChangeListener { _, _ -> refreshInfo() }
+        et.doAfterTextChanged { refreshInfo(); scheduleAutoSave() }
+        cb.setOnCheckedChangeListener { _, _ -> refreshInfo(); scheduleAutoSave() }
         del.setOnClickListener {
             reminderRows.remove(entry)
             reminderBox.removeView(row)
+            scheduleAutoSave()
         }
         refreshInfo()
         reminderBox.addView(row)
@@ -823,7 +894,8 @@ class SettingsActivity : AppCompatActivity() {
                 reminderBox.removeAllViews()
                 reminderRows.clear()
                 for (t in tasks) addReminderRow(t)
-                Toast.makeText(this, "Задач: ${tasks.size}. Не забудь «Сохранить».", Toast.LENGTH_LONG).show()
+                scheduleAutoSave()
+                Toast.makeText(this, "Задач: ${tasks.size}. Сохранено автоматически.", Toast.LENGTH_LONG).show()
             }
             .setNegativeButton(R.string.s_cancel, null)
             .show()
@@ -832,7 +904,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun buildRemindersPage(page: LinearLayout) {
         val card = card(page, R.string.s_nav_reminders, R.drawable.ic_nav_note)
         hint(card, "Отмечай выполненное. Срок выбирай кнопкой «Срок»: день недели и время. " +
-            "Сохраняется кнопкой «Сохранить» внизу.")
+            "Задачи сохраняются сами.")
 
         reminderBox = LinearLayout(this)
         reminderBox.orientation = LinearLayout.VERTICAL
@@ -1326,7 +1398,7 @@ class SettingsActivity : AppCompatActivity() {
         val (p4, c4) = page()
         buildInfoPage(c4)
 
-        // Page 5: signals: the end of a chosen lesson, the tests, the status
+        // Page 5: signals: the end of a chosen lesson, the task reminders, the tests, the status
         val (p5, c5) = page()
         buildNotifyPage(c5)
 
@@ -1408,19 +1480,10 @@ class SettingsActivity : AppCompatActivity() {
                     countdown = cdSw.isChecked,
                 ),
             )
-            // Tasks, lesson notes and notification settings are saved with the same button.
+            // Tasks, lesson notes and notification settings are saved too.
             Reminders.saveTasks(this, currentTasks())
             Notes.save(this, noteFields.mapValues { fieldText(it.value) })
-            uiPrefs.edit()
-                .putBoolean("notify_lesson", notifyLessonSw.isChecked)
-                .putBoolean("notify_morning", notifyMorningSw.isChecked)
-                .putBoolean("notify_after", notifyAfterSw.isChecked)
-                .putInt("notify_lead", notifyLeadSl.value.toInt())
-                .putInt("notify_end_lesson", endLessonSlider.value.toInt())
-                .apply()
-            ScheduleWidget.updateAll(this)
-            // The status shows the new next signal time, so it is updated after the settings are stored.
-            notifyStatus.text = notifyStatusText()
+            doAutoSave()
             if (hasWidget) {
                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
             }
