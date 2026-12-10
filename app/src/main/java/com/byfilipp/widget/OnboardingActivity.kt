@@ -47,10 +47,11 @@ class OnboardingActivity : AppCompatActivity() {
     private var step = 0
 
     // Schedule table: for each day (Monday..Saturday) its rows, each row is a subject field and a teacher field.
+    // Created in onCreate: views can only be made once the activity exists.
     private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
     private val dayRows = Array(6) { mutableListOf<Pair<EditText, EditText>>() }
-    private val dayBoxes = Array(6) { LinearLayout(this) }
+    private lateinit var dayBoxes: Array<LinearLayout>
 
     private var bellsField: TextInputEditText? = null
     private var permStatus: TextView? = null
@@ -74,6 +75,7 @@ class OnboardingActivity : AppCompatActivity() {
             return
         }
         store = Store(this)
+        dayBoxes = Array(6) { LinearLayout(this) }
         buildFrame()
         show(0)
     }
@@ -359,7 +361,7 @@ class OnboardingActivity : AppCompatActivity() {
             }
         })
         addView(button("Батарея: без ограничений") { openAppSettings() })
-        addView(text("Батарею выставь «Без ограничений», а автозапуск приложения — включён. " +
+        addView(text("Батарею выстав «Без ограничений», а автозапуск приложения — включён. " +
             "Иначе на некоторых телефонах уведомления задерживаются."))
         val status = text("")
         permStatus = status
