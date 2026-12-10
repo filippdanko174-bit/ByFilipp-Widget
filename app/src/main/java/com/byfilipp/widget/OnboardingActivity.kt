@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +15,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -22,15 +24,14 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
 /**
  * First launch: a short setup in five steps (welcome, schedule, bell times, permissions, widget).
- * After it is finished, the app opens its settings. Every step can be left empty and changed later
- * in the settings.
+ * The schedule is entered as a table: one row per lesson, with its subject and teacher, for each day.
+ * After it is finished, the app opens its settings. Every step can be left empty and changed later.
  */
 class OnboardingActivity : AppCompatActivity() {
 
@@ -45,7 +46,12 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var next: MaterialButton
     private var step = 0
 
-    private var scheduleField: TextInputEditText? = null
+    // Schedule table: for each day (Monday..Saturday) its rows, each row is a subject field and a teacher field.
+    private val dayKeys = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+    private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
+    private val dayRows = Array(6) { mutableListOf<Pair<EditText, EditText>>() }
+    private val dayBoxes = Array(6) { LinearLayout(this) }
+
     private var bellsField: TextInputEditText? = null
     private var permStatus: TextView? = null
 
@@ -58,6 +64,7 @@ class OnboardingActivity : AppCompatActivity() {
     private fun primary() = color(com.google.android.material.R.attr.colorPrimary, 0xFF6750A4.toInt())
     private fun onSurface() = color(com.google.android.material.R.attr.colorOnSurface, 0xFF1C1B1F.toInt())
     private fun variant() = color(com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF49454F.toInt())
+    private fun container() = color(com.google.android.material.R.attr.colorSurfaceContainer, 0xFFF3EDF7.toInt())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,9 +133,22 @@ class OnboardingActivity : AppCompatActivity() {
         if (step == steps - 1) finishSetup() else show(step + 1)
     }
 
+    /** Reads the table into the schedule text the rest of the app understands, then checks it. */
     private fun saveSchedule(): Boolean {
-        val text = scheduleField?.text?.toString().orEmpty().trim()
-        if (text.isEmpty()) return true // skipped: the schedule can be added later in the settings
+        val sb = StringBuilder()
+        var lessons = 0
+        for (d in 0..5) {
+            sb.append("# ").append(dayKeys[d]).append('\n')
+            for ((subjField, teacherField) in dayRows[d]) {
+                val subject = subjField.text.toString().trim()
+                if (subject.isEmpty()) continue
+                val teacher = teacherField.text.toString().trim()
+                sb.append(if (teacher.isEmpty()) subject else "$subject | $teacher").append('\n')
+                lessons++
+            }
+        }
+        if (lessons == 0) return true // skipped: the schedule can be added later in the settings
+        val text = sb.toString()
         return try {
             Parse.schedule(text)
             store.scheduleText = text
@@ -172,24 +192,151 @@ class OnboardingActivity : AppCompatActivity() {
         addView(text("Настроим за пару минут. Всё, что не заполнишь сейчас, можно поменять потом в настройках."))
     }
 
+    /** The schedule as a table: a block per day, a row per lesson with a subject and a teacher. */
     private fun schedulePage(): LinearLayout = column {
         addView(title("Расписание"))
-        addView(text("Вставь расписание по дням. Каждый день начинается строкой «# Mon», «# Tue» и так далее " +
-            "(Mon — понедельник, Sat — суббота). Уроки пиши по строке: Предмет | Учитель."))
-        addView(text("Пример:\n# Mon\nМатематика | Иванова\nФизика | Петров\n# Tue\nИстория | Сидоров"))
-        val field = multiline("Расписание", store.scheduleText)
-        addView(field.first)
-        scheduleField = field.second
-        addView(text("Можно пропустить и заполнить позже на вкладке «Расписание»."))
+        addView(text("Заполни таблицу: для каждого дня добавь уроки. Предмет обязателен, учитель нет. " +
+            "Пустые строки пропускаются."))
+        val existing = try {
+            Parse.schedule(store.scheduleText)
+        } catch (e: IllegalArgumentException) {
+            emptyMap()
+        }
+        for (d in 0..5) {
+            dayRows[d].clear()
+            dayBoxes[d] = LinearLayout(this@OnboardingActivity).apply { orientation = LinearLayout.VERTICAL }
+            val lessons = existing[d + 1].orEmpty()
+            for (l in lessons) addLessonRow(d, l.subject, l.teacher)
+            addView(dayCard(d))
+        }
+    }
+
+    private fun dayCard(d: Int): LinearLayout {
+        val card = LinearLayout(this@OnboardingActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(14), px(12), px(14), px(14))
+            background = GradientDrawable().apply {
+                cornerRadius = px(24).toFloat()
+                setColor(container())
+            }
+        }
+        card.addView(TextView(this@OnboardingActivity).apply {
+            text = dayNames[d]
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(primary())
+            setPadding(px(4), 0, 0, px(6))
+        })
+        // A header row: the lesson number, then the two columns.
+        val head = LinearLayout(this@OnboardingActivity).apply { orientation = LinearLayout.HORIZONTAL }
+        head.addView(columnLabel("№", 0.12f))
+        head.addView(columnLabel("Предмет", 0.5f))
+        head.addView(columnLabel("Учитель", 0.38f))
+        card.addView(head)
+        card.addView(dayBoxes[d])
+        card.addView(MaterialButton(this@OnboardingActivity).apply {
+            text = "+ урок"
+            cornerRadius = px(20)
+            setOnClickListener { addLessonRow(d, "", "") }
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = px(6) })
+        return card.also { lp ->
+            lp.layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(12) }
+        }
+    }
+
+    private fun columnLabel(t: String, weight: Float) = TextView(this@OnboardingActivity).apply {
+        text = t
+        textSize = 12f
+        setTextColor(variant())
+        setPadding(px(4), 0, px(4), px(2))
+        layoutParams = LinearLayout.LayoutParams(0, WRAP, weight)
+    }
+
+    /** One lesson row: the number, the subject and the teacher fields, and a delete button. */
+    private fun addLessonRow(d: Int, subject: String, teacher: String) {
+        val row = LinearLayout(this@OnboardingActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, px(3), 0, px(3))
+        }
+        val num = TextView(this@OnboardingActivity).apply {
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(primary())
+            gravity = Gravity.CENTER
+        }
+        row.addView(num, LinearLayout.LayoutParams(0, WRAP, 0.12f))
+
+        val subj = cell("Предмет", subject)
+        row.addView(subj, LinearLayout.LayoutParams(0, WRAP, 0.5f).apply { marginEnd = px(4) })
+        val teach = cell("Учитель", teacher)
+        row.addView(teach, LinearLayout.LayoutParams(0, WRAP, 0.38f).apply { marginEnd = px(2) })
+
+        val del = MaterialButton(this@OnboardingActivity).apply {
+            text = "✕"
+            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+            setTextColor(primary())
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(px(4), 0, px(4), 0)
+        }
+        row.addView(del, LinearLayout.LayoutParams(WRAP, WRAP))
+
+        val entry = Pair(subj.editText!!, teach.editText!!)
+        dayRows[d].add(entry)
+        del.setOnClickListener {
+            dayRows[d].remove(entry)
+            dayBoxes[d].removeView(row)
+            renumber(d)
+        }
+        dayBoxes[d].addView(row)
+        renumber(d)
+    }
+
+    /** Numbers the rows of a day again, after one is added or removed. */
+    private fun renumber(d: Int) {
+        val box = dayBoxes[d]
+        for (i in 0 until box.childCount) {
+            val row = box.getChildAt(i) as LinearLayout
+            (row.getChildAt(0) as TextView).text = "${i + 1}"
+        }
+    }
+
+    /** A compact input: a rounded box with a small hint, no full-width labels. */
+    private fun cell(hintText: String, value: String): TextInputLayout {
+        val til = TextInputLayout(this@OnboardingActivity).apply {
+            hint = hintText
+            val r = px(12).toFloat()
+            setBoxCornerRadii(r, r, r, r)
+            boxStrokeWidth = px(1)
+        }
+        val et = TextInputEditText(til.context).apply {
+            setText(value)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine(true)
+        }
+        til.addView(et)
+        return til
     }
 
     private fun bellsPage(): LinearLayout = column {
         addView(title("Звонки"))
         addView(text("Время уроков. Для каждого дня строка с временем начала и конца урока через дефис: " +
             "08:00-08:45. Блоки дней: # Mon (понедельник), # Tue-Fri (вторник–пятница), # Sat (суббота)."))
-        val field = multiline("Звонки", store.bellsText)
-        addView(field.first)
-        bellsField = field.second
+        val til = TextInputLayout(this@OnboardingActivity).apply { hint = "Звонки" }
+        val r = px(16).toFloat()
+        til.setBoxCornerRadii(r, r, r, r)
+        val et = TextInputEditText(til.context).apply {
+            setText(store.bellsText)
+            minLines = 8
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        til.addView(et)
+        bellsField = et
+        addView(til)
         addView(text("Уже стоит стандартное расписание звонков: можно оставить как есть."))
     }
 
@@ -265,21 +412,6 @@ class OnboardingActivity : AppCompatActivity() {
         textSize = 16f
         setTextColor(variant())
         setPadding(0, px(6), 0, px(10))
-    }
-
-    private fun multiline(hintText: String, value: String): Pair<TextInputLayout, TextInputEditText> {
-        val til = TextInputLayout(this)
-        til.hint = hintText
-        val r = px(16).toFloat()
-        til.setBoxCornerRadii(r, r, r, r)
-        val et = TextInputEditText(til.context)
-        et.setText(value)
-        et.minLines = 8
-        et.gravity = Gravity.TOP
-        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        til.addView(et)
-        return til to et
     }
 
     private fun button(label: String, onClick: () -> Unit) = pill(label, filled = false).apply {
